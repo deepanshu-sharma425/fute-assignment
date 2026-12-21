@@ -16,6 +16,7 @@
     "db:migrate": "node --env-file-if-exists=.env.local scripts/migrate.ts",
     "db:reset": "node --env-file-if-exists=.env.local scripts/reset.ts",
     "onboard": "node --env-file-if-exists=.env.local scripts/onboard.ts",
+    "passwords": "node --env-file-if-exists=.env.local scripts/set-password.ts",
     "models": "node scripts/export-models.ts"
   },
   "dependencies": {

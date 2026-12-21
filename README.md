@@ -48,6 +48,7 @@ The sign-in page lists these emails, and clicking one fills it in. The password 
 | `npm run typecheck`, `npm run build` | Type check and production build |
 | `npm run db:reset` | Clears the local database. Refuses to run on a real server |
 | `npm run onboard -- config/organisations/beta.json` | Adds or updates an organisation |
+| `npm run passwords` | Gives the existing accounts the current `SEED_PASSWORD` and signs them out |
 | `npm run models` | Rebuilds the sample 3D files in [models/](models/) |
 
 ### Environment variables
