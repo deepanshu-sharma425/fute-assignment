@@ -11,14 +11,13 @@ Design uploads a revised project brief. AI lists what changed, with quotes from 
 | | |
 | --- | --- |
 | Repository | <https://github.com/deepanshu-sharma425/fute-assignment> |
-| Cloud URL | **Not deployed yet.** To be added here after the first Vercel deployment |
+| Cloud URL | <https://fute-assignment.vercel.app> (sign-in required) |
 | Test account password | Shared privately, never in this repository |
 | Hours spent | _to be completed by the candidate_ |
 
 **Not finished, or not yet shown to work:**
 
 - **OpenAI's own API has not been called live.** No OpenAI key was available. The OpenAI integration is written and tested against a stand-in server. Live comparisons run through Groq (`openai/gpt-oss-120b`), with the same OpenAI SDK, prompt and output schema. Setting `AI_PROVIDER=openai` and a key switches over.
-- **Cloud hosting is still to be demonstrated.** The Neon Postgres database exists with the first migration and all accounts. The second migration is applied as part of deployment.
 
 ## Requirements
 
@@ -27,7 +26,8 @@ Section numbers follow the assessment brief.
 | Brief | Requirement | Where it is | Proven by |
 | --- | --- | --- | --- |
 | 03 | React or Next.js, Node.js, PostgreSQL | Next.js 16 on Node, Postgres | [package.json](package.json) |
-| 03 | OpenAI API, cloud hosting | [lib/ai/hosted.ts](lib/ai/hosted.ts), [Deployment](#deployment) | **Still to be demonstrated.** See [Status](#status) |
+| 03 | OpenAI API | [lib/ai/hosted.ts](lib/ai/hosted.ts) | **Not yet run live.** See [Status](#status) |
+| 03 | Cloud hosting | Vercel and Neon Postgres. See [Deployment](#deployment) | <https://fute-assignment.vercel.app> |
 | 03 | Keys never in browser code or the repository | Read on the server only, in [lib/ai/hosted.ts](lib/ai/hosted.ts) | `.env*` files are ignored by git, except the blank example |
 | 04 | Two organisations with separate projects, seeded accounts, working login | [config/organisations/](config/organisations/), [lib/auth.ts](lib/auth.ts) | [access.test.ts](tests/access.test.ts) |
 | 04 | Own organisation only, permissions enforced on the server | [lib/db.ts](lib/db.ts), [lib/permissions.ts](lib/permissions.ts) | [access.test.ts](tests/access.test.ts) |
@@ -194,7 +194,7 @@ Prices were read from each provider's site in December 2026. Spending is limited
 
 ## Deployment
 
-The app targets Vercel, with Neon Postgres in the same US East (Ohio) region. The same first step applies new migrations later.
+The app runs on Vercel, with Neon Postgres in the same US East (Ohio) region. Migrations are not applied by the deployment: when a release adds one, run the `migrate.ts` line below **before** deploying it, or pages that use the new columns will fail.
 
 ```bash
 # 1. Database: put DATABASE_URL and SEED_PASSWORD in .env.cloud (ignored by git)
@@ -213,7 +213,7 @@ npx vercel deploy --prod
 
 ## Known limitations
 
-- OpenAI's own API and cloud hosting have not been demonstrated yet. See [Status](#status).
+- OpenAI's own API has not been run live. See [Status](#status).
 - Scanned PDFs are refused, because there is no text recognition.
 - The cross-check for missed changes and the 3D model only understand `Label: value` briefs. The AI also reads ordinary prose.
 - Warnings about missed changes do not create a change to approve. The designer uploads a corrected brief or runs the comparison again.
