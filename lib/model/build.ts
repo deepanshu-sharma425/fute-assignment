@@ -401,18 +401,18 @@ export function partFor(fieldKey: string): PartName {
 
 /** For each part: the direction to look from, how much of the picture it fills, what must fit, and where a label is pinned. */
 export function viewpoints(model: THREE.Group) {
-  const frame = (objects: (THREE.Object3D | undefined)[], from: Vec, fill: number) => {
+  const frame = (objects: (THREE.Object3D | undefined)[], from: Vec, fill: number, pinFront = false) => {
     const boxes = objects.filter((o) => o !== undefined).map((o) => new THREE.Box3().setFromObject(o));
     if (!boxes.length) return undefined;
     const all = boxes.reduce((sum, box) => sum.union(box), new THREE.Box3());
     const centre = all.getCenter(new THREE.Vector3());
     const corners = boxes.flatMap(({ min, max }) => [min.x, max.x].flatMap((x) => [min.y, max.y].flatMap((y) => [min.z, max.z].map((z) => new THREE.Vector3(x, y, z)))));
-    return { from: new THREE.Vector3(...from).normalize(), fill, corners, centre, pin: new THREE.Vector3(centre.x, all.max.y + 1, centre.z) };
+    return { from: new THREE.Vector3(...from).normalize(), fill, corners, centre, pin: new THREE.Vector3(centre.x, all.max.y + 1, pinFront ? all.max.z : centre.z) };
   };
   const part = (name: string) => model.getObjectByName(name);
   return {
     Overview: frame(model.children, [0.44, 0.36, 0.84], 1),
-    Entrance: frame([part('Entrance')], [0.24, 0.16, 0.95], 1.35),
+    Entrance: frame([part('Entrance')], [0.24, 0.16, 0.95], 1.35, true),
     Clubhouse: frame([part('Clubhouse')], [0.42, 0.42, 0.8], 0.82),
     Residences: frame([part('Tower A') ?? part('North range')], [0.5, 0.24, 0.84], 0.9),
     'Sales gallery': frame([part('Sales gallery')], [0.34, 0.3, 0.88], 0.62),

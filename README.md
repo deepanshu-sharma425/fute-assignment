@@ -4,7 +4,7 @@ Design uploads a revised project brief. AI lists what changed, with quotes from 
 
 Two client organisations, Alpha and Beta, run on one codebase. All data is synthetic and comes from the assessment brief.
 
-![Reviewing changes, with the approved and proposed models side by side](docs/screenshots/3-reviewer-approves.png)
+![Reviewing changes, with a divider that slides between the approved and proposed models](docs/screenshots/3-reviewer-approves.png)
 
 ## Status
 
@@ -39,7 +39,7 @@ Then set `AI_PROVIDER` and the matching key in `.env.local`. With `AI_PROVIDER=o
 | `reviewer@beta.example` | Reviewer in the other organisation |
 | `sales@alpha.example`, `designer@beta.example` | Extra accounts, to show Sales alerts and Beta uploads |
 
-The password is `SEED_PASSWORD` in `.env.local`. It is random for each installation and is not in this repository. Sample briefs are in [samples/](samples/).
+The sign-in page lists these emails, and clicking one fills it in. The password is `SEED_PASSWORD` in `.env.local`. It is random for each installation and is not in this repository. Sample briefs are in [samples/](samples/).
 
 | Command | What it does |
 | --- | --- |
@@ -129,13 +129,23 @@ Version 1 is the baseline. Each later version is compared with the most recent f
 
 ## 3D models
 
-The viewer builds each project from its approved values. On the review page it shows the approved and proposed designs side by side.
+The viewer builds each project from its approved values. On the review page a divider slides between the approved design and the proposed one, or they can be shown side by side. The camera moves to the part being read about.
 
 | From the brief | Not from the brief |
 | --- | --- |
-| Facade material, clubhouse area (to scale, as two equal floors), apartment widths from the BHK mix | Number of storeys, site layout, sales gallery size, planting |
+| Facade material, clubhouse area, apartment widths from the BHK mix | Number of apartment storeys, site layout, sales gallery size, planting |
 
-These are illustrations, not design documents. **Download 3D model** saves a GLB file, and ready-made ones for the three sample briefs are in [models/](models/).
+The clubhouse is drawn to scale. Its floors always add up to the stated area: one floor up to 450 sqm, two up to 1,700, three up to 3,200, then four. The building gets longer as the area grows, the site grows to hold it, and the camera pulls back to fit.
+
+These are illustrations, not design documents. **Download** saves a GLB file, and ready-made ones for the three sample briefs are in [models/](models/).
+
+## Interface
+
+The colours, typefaces and square, ruled layout follow [futeservices.com](https://futeservices.com/). The FUTÉ logo is not used. Each organisation's own accent colour comes from its config file.
+
+Light and dark mode follow the device until someone uses the switch, which is remembered in a cookie. In dark mode the model is shown at dusk with its windows lit. Animations are turned off for people whose device asks for reduced motion.
+
+The review page doubles as a report: a summary, each change with its quotes, and the actions for each department. **Print report** gives a clean paper version.
 
 ## Adding organisations
 
@@ -189,5 +199,4 @@ Before an enterprise release: single sign-on with multi-factor login, a backgrou
 
 This project was built with Claude Code (Claude Opus 5.5), which wrote most of the code, tests and documentation under the candidate's direction.
 
-Third-party packages: Next.js, React, three.js, OpenAI SDK, node-postgres, PGlite, Zod, unpdf, Archivo (font), TypeScript and Vitest. No other third-party code was copied in.
-# fute-assignment
+Third-party packages: Next.js, React, three.js, OpenAI SDK, node-postgres, PGlite, Zod, unpdf, TypeScript and Vitest. No other third-party code was copied in.

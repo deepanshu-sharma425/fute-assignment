@@ -11,9 +11,12 @@ export interface StageOptions {
   hero: boolean; // a heading is laid over the picture, so leave room for it
   onDrag: () => void;
   onLayout: (stacked: boolean) => void;
-  /** Called for each drawn frame with the on-screen position of a label, or null when it is out of view. */
-  placeLabel: (part: PartName, at: { x: number; y: number; side: 0 | 1 } | null) => void;
+  /** Called for each drawn frame with where each part is on screen. Parts out of view are left out. */
+  placeLabels: (spots: Spots) => void;
 }
+
+/** Screen positions in CSS pixels. `side` is which side of the divider the part is on. */
+export type Spots = Partial<Record<PartName, { x: number; y: number; side: 0 | 1 }>>;
 
 const easeOut = (t: number) => 1 - (1 - t) ** 3;
 const easeInOut = (t: number) => (t < 0.5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2);
@@ -91,7 +94,7 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions) {
     const w = mode === 'beside' && !stacked ? width / 2 : width;
     const h = stacked ? height / 2 : height;
     const pad = !options.hero ? { left: 0.03, right: 0.03, top: 0.09, bottom: 0.05 }
-      : width > 900 ? { left: 0.2, right: 0.02, top: 0.06, bottom: 0.12 } : { left: 0.02, right: 0.02, top: 0.2, bottom: 0.14 };
+      : width > 900 ? { left: 0.2, right: 0.02, top: 0.13, bottom: 0.12 } : { left: 0.02, right: 0.02, top: 0.2, bottom: 0.14 };
     return { mode, stacked, w, h, pad };
   }
 
@@ -151,13 +154,15 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions) {
     });
     shadowsDirty = false;
 
+    const spots: Spots = {};
     for (const [name, place] of Object.entries(places) as [PartName, Viewpoint][]) {
       const at = place.pin.clone().project(camera);
       const x = ((at.x + 1) / 2) * width;
       const y = ((1 - at.y) / 2) * height;
-      const inside = at.z < 1 && x > 60 && x < width - 60 && y > 40 && y < height - 60;
-      options.placeLabel(name, inside && mode !== 'beside' && effects.explode.value < 0.02 ? { x, y, side: mode === 'slide' && x > width * split ? 1 : 0 } : null);
+      const inside = at.z < 1 && x > 8 && x < width - 8 && y > 84 && y < height - 60;
+      if (inside && mode !== 'beside' && effects.explode.value < 0.02) spots[name] = { x, y, side: mode === 'slide' && x > width * split ? 1 : 0 };
     }
+    options.placeLabels(spots);
   }
 
   // --- What is shown ------------------------------------------------------------------------
@@ -178,10 +183,10 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions) {
       const low = Math.sin(night * Math.PI); // a golden moment on the way to dusk
       sun.position.set(-55 - 50 * night, 85 - 45 * low, 70 - 30 * night);
       sun.intensity = 2.9 * (1 - night) + 0.45 * night + low * 0.8;
-      sun.color.set('#fff3e0').lerp(new THREE.Color('#ff9a4d'), low * 0.9).lerp(new THREE.Color('#8fa4e8'), night ** 3);
+      sun.color.set('#fff3e0').lerp(new THREE.Color('#ff9a4d'), low * 0.9).lerp(new THREE.Color('#b3b0c8'), night ** 3);
       sky.intensity = 1.7 - 1.05 * night;
-      sky.color.set('#e6f0f7').lerp(new THREE.Color('#6b7fc4'), night);
-      sky.groundColor.set('#a89f90').lerp(new THREE.Color('#5a4a52'), night);
+      sky.color.set('#e6f0f7').lerp(new THREE.Color('#8f8a96'), night);
+      sky.groundColor.set('#a89f90').lerp(new THREE.Color('#4d4038'), night);
       for (const lamp of lamps) lamp.intensity = lamp.userData.power * night;
     }
     allowShadows();

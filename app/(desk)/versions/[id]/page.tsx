@@ -12,7 +12,7 @@ export default async function VersionPage({ params }: PageProps<'/versions/[id]'
     <>
       <div className="stack">
         <p><Link href={`/projects/${version.projectId}`}>{version.projectName}</Link></p>
-        <h1 className="row"><Revision no={version.versionNo} />{version.filename}</h1>
+        <h1 className="row file"><Revision no={version.versionNo} />{version.filename}</h1>
         <p className="muted">Uploaded by {version.uploadedBy}, {when(version.uploadedAt)}. Stored versions cannot be edited.</p>
       </div>
       <section className="sheet pad stack">

@@ -1,7 +1,7 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { useEffect, useRef, useState, useTransition, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, useTransition, type CSSProperties, type FormEvent, type ReactNode } from 'react';
 
 /** Posts to the API, refreshes the page's server data on success, and keeps a readable error on failure. */
 function useAction() {
@@ -36,18 +36,33 @@ function useAction() {
 
 const Problem = ({ children }: { children: ReactNode }) => (children ? <p className="notice bad" role="alert">{children}</p> : null);
 
-export function LoginForm() {
+export function LoginForm({ accounts }: { accounts: { name: string; color: string; emails: string[] }[] }) {
   const { send, error, busy } = useAction();
+  const form = useRef<HTMLFormElement>(null);
+  const fill = (email: string) => {
+    const { email: address, password } = form.current!.elements as unknown as Record<string, HTMLInputElement>;
+    address!.value = email;
+    password!.focus();
+  };
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     void send('/api/auth/login', Object.fromEntries(new FormData(event.currentTarget)), '/');
   };
   return (
-    <form className="stack" onSubmit={submit}>
+    <form className="stack" ref={form} onSubmit={submit}>
       <div className="field"><label htmlFor="email">Email</label><input id="email" name="email" type="email" autoComplete="username" required autoFocus /></div>
       <div className="field"><label htmlFor="password">Password</label><input id="password" name="password" type="password" autoComplete="current-password" required /></div>
       <Problem>{error}</Problem>
       <button disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}</button>
+      <section className="accounts" aria-label="Demo accounts">
+        <p className="muted small">Demo accounts. Choose one to fill in its email.</p>
+        {accounts.map((org) => (
+          <div key={org.name}>
+            <h2 style={{ '--accent': org.color } as CSSProperties}>{org.name}</h2>
+            {org.emails.map((email) => <button key={email} type="button" className="link" onClick={() => fill(email)}>{email}</button>)}
+          </div>
+        ))}
+      </section>
     </form>
   );
 }
@@ -77,7 +92,7 @@ export function UploadForm({ projectId, first }: { projectId: string; first: boo
         <svg viewBox="0 0 48 48" aria-hidden="true"><path className="page" d="M12 6h16l8 8v28H12Z" /><path className="page" d="M28 6v8h8" /><path className="arrow" d="M24 35V22m-6 6 6-6 6 6" /></svg>
         <label htmlFor="file">{file ?? 'Drop a file here or choose one'}</label>
         <p id="file-help" className="muted small">TXT or text-based PDF, up to 2 MB.{first ? ' This becomes the baseline for later changes.' : ''}</p>
-        <input id="file" name="file" type="file" accept=".txt,.pdf,text/plain,application/pdf" required aria-describedby="file-help" onChange={(e) => setFile(e.target.files?.[0]?.name ?? null)} />
+        <input id="file" name="file" type="file" accept=".txt,.pdf,text/plain,application/pdf" required disabled={busy} aria-describedby="file-help" onChange={(e) => setFile(e.target.files?.[0]?.name ?? null)} />
       </div>
       <Problem>{error}</Problem>
       <button disabled={busy}>{busy ? 'Uploading…' : 'Upload'}</button>

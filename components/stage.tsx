@@ -5,10 +5,43 @@ import { useDark } from '@/components/theme.tsx';
 import { buildModel, parts, type PartName } from '@/lib/model/build.ts';
 import { toGlb } from '@/lib/model/export.ts';
 import type { ModelSpec } from '@/lib/model/spec.ts';
-import { createStage, type Layout, type Stage } from '@/lib/model/stage.ts';
+import { createStage, type Layout, type Spots, type Stage } from '@/lib/model/stage.ts';
 
 /** Lets anything on the page point the model's camera at a part. */
 const Focus = createContext<{ part: PartName | null; focus: (part: PartName | null) => void }>({ part: null, focus: () => {} });
+
+const STEM = 28; // the line between a label and the thing it names
+const GAP = 6;
+
+/** Puts each label above its spot, keeps it inside the frame, and lifts it when another label is in the way. */
+function arrange(pins: Map<PartName, HTMLElement>, spots: Spots, width: number) {
+  const placed: { left: number; right: number; top: number; bottom: number }[] = [];
+  // Nearest the viewer first, so the ones behind are the ones that move up.
+  const order = [...pins].sort(([a], [b]) => (spots[b]?.y ?? 0) - (spots[a]?.y ?? 0));
+  order.forEach(([name, pin], i) => {
+    const at = spots[name];
+    pin.toggleAttribute('hidden', !at);
+    if (!at) return;
+    pin.dataset.side = at.side ? 'next' : 'now';
+    const { offsetWidth: w, offsetHeight: h } = pin.firstElementChild as HTMLElement;
+    const middle = Math.min(Math.max(at.x, w / 2 + GAP), width - w / 2 - GAP);
+    const box = { left: middle - w / 2, right: middle + w / 2, top: at.y - STEM - h, bottom: at.y - STEM };
+    if (w) {
+      for (const other of placed) { // sorted from low to high, so one pass clears them all
+        if (box.left > other.right + GAP || box.right < other.left - GAP || box.top > other.bottom + GAP || box.bottom < other.top - GAP) continue;
+        box.bottom = other.top - GAP;
+        box.top = box.bottom - h;
+      }
+      placed.push(box);
+      placed.sort((a, b) => b.bottom - a.bottom);
+    }
+    pin.toggleAttribute('hidden', box.top < 0);
+    pin.style.transform = `translate(${at.x}px, ${at.y}px)`;
+    pin.style.zIndex = String(order.length - i);
+    pin.style.setProperty('--shift', `${middle - at.x}px`);
+    pin.style.setProperty('--lift', `${at.y - box.bottom}px`);
+  });
+}
 
 export function StageProvider({ children }: { children: ReactNode }) {
   const [part, focus] = useState<PartName | null>('Overview');
@@ -81,14 +114,7 @@ export function ModelStage({ models, labels = [], filename, description, variant
         hero: variant !== 'panel',
         onDrag: () => start.current.focus(null),
         onLayout: setStacked,
-        placeLabel(name, at) {
-          const pin = pins.current.get(name);
-          if (!pin) return;
-          pin.toggleAttribute('hidden', !at);
-          if (!at) return;
-          pin.style.transform = `translate(${at.x}px, ${at.y}px)`;
-          pin.dataset.side = at.side ? 'next' : 'now';
-        },
+        placeLabels: (spots) => arrange(pins.current, spots, frame.current!.clientWidth),
       });
       created.onSplit((value) => {
         frame.current?.style.setProperty('--split', `${value * 100}%`);
@@ -179,8 +205,12 @@ export function ModelStage({ models, labels = [], filename, description, variant
         <div className="controls">
           <div className="segments" role="group" aria-label="Look at">
             {parts.filter((p) => has(p) && (variant === 'hero' || p === 'Overview')).map((p) => <button key={p} type="button" aria-pressed={part === p} onClick={() => focus(p)}>{p}</button>)}
-            {compare ? (['slide', 'beside'] as const).map((l) => <button key={l} type="button" aria-pressed={layout === l} onClick={() => setLayout(l)}>{l === 'slide' ? 'Slide' : 'Side by side'}</button>) : null}
           </div>
+          {compare ? (
+            <div className="segments" role="group" aria-label="Compare">
+              {(['slide', 'beside'] as const).map((l) => <button key={l} type="button" aria-pressed={layout === l} onClick={() => setLayout(l)}>{l === 'slide' ? 'Slide' : 'Side by side'}</button>)}
+            </div>
+          ) : null}
           <div className="segments" role="group" aria-label="Model">
             <button type="button" aria-pressed={open} onClick={() => { setOpen(!open); stage.current?.setExplode(!open); }}>Open up</button>
             <button type="button" onClick={() => stage.current?.replay()}>Build again</button>

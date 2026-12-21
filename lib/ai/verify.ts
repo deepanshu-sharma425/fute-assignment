@@ -43,7 +43,7 @@ export function verifySummary(raw: unknown, { before, after, departments, approv
       problemWith('new', key, new_value, change.new_evidence, after, newFacts);
     // Already approved through an earlier revision: nothing left to decide.
     if (!evidence_problem && approvedValue.has(key) && sameValue(approvedValue.get(key), new_value)) continue;
-    changes.push({ ...change, key, field: label, old_value, new_value, evidence_problem, impacts: cleanImpacts(change) });
+    changes.push({ ...change, key, field: label, old_value, new_value, evidence_problem, impacts: cleanImpacts(change, label) });
   }
 
   const reported = new Set(changes.map((c) => c.key));
@@ -77,12 +77,13 @@ function problemWith(side: 'old' | 'new', key: string, value: string | null, quo
   return null;
 }
 
-function cleanImpacts(change: AiChange): AiChange['impacts'] {
-  const evidence = normal(`${change.old_evidence ?? ''} ${change.new_evidence ?? ''}`);
+function cleanImpacts(change: AiChange, label: string): AiChange['impacts'] {
+  // Leave out the field's own name: "Sales gallery opening" says nothing about the Sales department.
+  const evidence = normal(`${change.old_evidence ?? ''} ${change.new_evidence ?? ''}`).replaceAll(normal(label), '');
   const byDepartment = new Map<string, AiChange['impacts'][number]>();
   for (const impact of change.impacts) {
     if (byDepartment.has(impact.department)) continue;
-    // "stated" is only believable if the quoted text names the department.
+    // "stated" is only believable if the rest of the quote names the department.
     const unsupported = impact.certainty === 'stated' && !evidence.includes(impact.department.toLowerCase());
     byDepartment.set(impact.department, unsupported ? { ...impact, certainty: 'inferred' } : impact);
   }

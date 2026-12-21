@@ -48,6 +48,13 @@ it('maps a shortened field name back to the label in the brief', () => {
 it('downgrades an impact the brief does not state', () => {
   const impacts = [{ department: 'Marketing', impact: 'x', certainty: 'stated', suggested_action: 'y' }];
   expect(verifyOne({ impacts })!.impacts[0]!.certainty).toBe('inferred');
+  // The word "Sales" in the field's own name does not count as the brief mentioning the Sales department.
+  const opening = {
+    field: 'Sales gallery opening', old_value: '15 March 2027', new_value: '22 March 2027',
+    old_evidence: 'Sales gallery opening: 15 March 2027', new_evidence: 'Sales gallery opening: 22 March 2027',
+    impacts: [{ ...impacts[0], department: 'Sales' }],
+  };
+  expect(verifyOne(opening)!.impacts[0]!.certainty).toBe('inferred');
 });
 
 it('refuses a department the organisation does not have', () => {

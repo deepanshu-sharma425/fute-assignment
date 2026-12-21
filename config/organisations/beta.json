@@ -1,7 +1,7 @@
 {
   "slug": "beta",
   "name": "Beta Estates",
-  "accentColor": "#9A3B2E",
+  "accentColor": "#24594C",
   "departments": ["Marketing", "Sales", "Design", "Construction"],
   "commentRequired": "always",
   "aiDailyLimit": 20,

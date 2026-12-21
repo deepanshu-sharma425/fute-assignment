@@ -30,12 +30,13 @@ export const createMaterial = (surface: Surface) =>
 const vertexHead = /* glsl */ `
 attribute vec3 aPivot; attribute vec3 aFrom; attribute vec3 aExplode; attribute vec2 aTiming;
 uniform float uBuild; uniform float uExplode; uniform float uTime;
-varying vec3 vPlace;
+varying vec3 vPlace; varying float vWall;
 #include <common>`;
 
 const vertexBody = /* glsl */ `
 #include <begin_vertex>
 vPlace = position;
+vWall = 1.0 - abs(normal.y);
 float arrive = clamp((uBuild - aTiming.x) / ${ARRIVAL}, 0.0, 1.0);
 float left = pow(1.0 - arrive, 3.0);
 transformed = aPivot + (transformed - aPivot) * (1.0 - left) + aFrom * left + aExplode * uExplode;
@@ -46,7 +47,7 @@ const windows = /* glsl */ `
 #include <emissivemap_fragment>
 vec3 cell = floor(vec3(vPlace.x / 1.7, vPlace.y / 3.3, vPlace.z / 1.7));
 float chance = fract(sin(dot(cell, vec3(12.9898, 78.233, 37.719))) * 43758.5453);
-float lit = smoothstep(chance, chance + 0.12, uNight * 0.78);
+float lit = smoothstep(chance, chance + 0.12, uNight * 0.78) * step(0.5, vWall);
 totalEmissiveRadiance += mix(vec3(1.0, 0.62, 0.28), vec3(1.0, 0.8, 0.52), fract(chance * 7.0)) * lit * (0.55 + 0.5 * fract(chance * 13.0));`;
 
 const ripples = /* glsl */ `
@@ -63,7 +64,7 @@ export function addEffects(mesh: THREE.Mesh, surface: Surface, effects: Effects,
   material.onBeforeCompile = (shader) => {
     moving(shader);
     shader.uniforms.uNight = effects.night;
-    shader.fragmentShader = `uniform float uNight; uniform float uTime; varying vec3 vPlace;\n${shader.fragmentShader}`;
+    shader.fragmentShader = `uniform float uNight; uniform float uTime; varying vec3 vPlace; varying float vWall;\n${shader.fragmentShader}`;
     if (surface === 'glass') shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>', windows);
     if (surface === 'water') {
       shader.fragmentShader = shader.fragmentShader
