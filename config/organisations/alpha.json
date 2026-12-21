@@ -1,0 +1,17 @@
+{
+  "slug": "alpha",
+  "name": "Alpha Developments",
+  "accentColor": "#1F5FA8",
+  "departments": ["Marketing", "Sales", "Design"],
+  "commentRequired": "on_reject",
+  "aiDailyLimit": 50,
+  "projects": [
+    { "code": "A", "name": "Cedar Heights", "model": { "form": "towers", "trees": "conifer" } }
+  ],
+  "users": [
+    { "email": "designer@alpha.example", "name": "Alpha Designer", "role": "designer", "department": "Design" },
+    { "email": "reviewer@alpha.example", "name": "Alpha Reviewer", "role": "reviewer", "department": "Management" },
+    { "email": "marketing@alpha.example", "name": "Alpha Marketing", "role": "viewer", "department": "Marketing" },
+    { "email": "sales@alpha.example", "name": "Alpha Sales", "role": "viewer", "department": "Sales" }
+  ]
+}

@@ -1,0 +1,20 @@
+{
+  "slug": "beta",
+  "name": "Beta Estates",
+  "accentColor": "#9A3B2E",
+  "departments": ["Marketing", "Sales", "Design", "Construction"],
+  "commentRequired": "always",
+  "aiDailyLimit": 20,
+  "projects": [
+    {
+      "code": "B",
+      "name": "Maple Court",
+      "model": { "form": "court", "trees": "broadleaf" },
+      "initialBrief": { "file": "samples/beta-project-b-v1.txt", "uploadedBy": "designer@beta.example" }
+    }
+  ],
+  "users": [
+    { "email": "designer@beta.example", "name": "Beta Designer", "role": "designer", "department": "Design" },
+    { "email": "reviewer@beta.example", "name": "Beta Reviewer", "role": "reviewer", "department": "Management" }
+  ]
+}
