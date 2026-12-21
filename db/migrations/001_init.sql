@@ -97,6 +97,7 @@ CREATE TABLE changes (
   comparison_id     uuid NOT NULL,
   position          int  NOT NULL,
   field             text NOT NULL,
+  field_key         text NOT NULL,       -- matches project_facts.field_key
   old_value         text,
   new_value         text,
   old_evidence      text,
