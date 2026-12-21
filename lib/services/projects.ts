@@ -8,6 +8,8 @@ export interface ProjectRow {
   id: string;
   code: string;
   name: string;
+  briefName: string; // the project name its briefs carry, shared by all its designs
+  designNo: number;
   modelConfig: { form?: 'towers' | 'court'; trees?: 'conifer' | 'broadleaf' };
 }
 
@@ -25,6 +27,10 @@ export interface VersionRow {
   rejected: number;
   superseded: number;
 }
+
+const PROJECT_SQL = `
+  SELECT p.id, p.code, p.name, p.model_config AS "modelConfig", COALESCE(o.name, p.name) AS "briefName", p.design_no AS "designNo"
+  FROM projects p LEFT JOIN projects o ON o.id = p.design_of`;
 
 const isUuid = (id: string) => /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id);
 
@@ -55,7 +61,7 @@ export function getOrganisation(user: SessionUser): Promise<Organisation> {
 export function listProjects(user: SessionUser): Promise<(ProjectRow & { facts: Fact[] })[]> {
   return withOrg(user.orgId, async (tx) => {
     const { rows } = await tx.query<ProjectRow>(
-      'SELECT id, code, name, model_config AS "modelConfig" FROM projects WHERE org_id = $1 ORDER BY code',
+      `${PROJECT_SQL} WHERE p.org_id = $1 ORDER BY COALESCE(o.code, p.code), p.design_no`,
       [user.orgId],
     );
     const projects = [];
@@ -64,16 +70,57 @@ export function listProjects(user: SessionUser): Promise<(ProjectRow & { facts: 
   });
 }
 
-export function getProject(user: SessionUser, projectId: string): Promise<ProjectRow & { facts: Fact[] }> {
+export interface Design {
+  id: string;
+  designNo: number;
+  started: boolean; // its first brief has been uploaded
+}
+
+export function getProject(user: SessionUser, projectId: string): Promise<ProjectRow & { facts: Fact[]; designs: Design[] }> {
   return withOrg(user.orgId, async (tx) => {
     const project = await findProject(tx, user.orgId, projectId);
-    return { ...project, facts: await approvedFacts(tx, user.orgId, projectId) };
+    return { ...project, facts: await approvedFacts(tx, user.orgId, projectId), designs: await listDesigns(tx, user.orgId, projectId) };
+  });
+}
+
+/** All designs of the project that this one belongs to, oldest first. */
+async function listDesigns(tx: Tx, orgId: string, projectId: string): Promise<Design[]> {
+  const { rows } = await tx.query<Design>(
+    `SELECT p.id, p.design_no AS "designNo", EXISTS (SELECT 1 FROM document_versions v WHERE v.project_id = p.id) AS started
+     FROM projects p, projects this
+     WHERE p.org_id = $1 AND this.org_id = $1 AND this.id = $2 AND COALESCE(p.design_of, p.id) = COALESCE(this.design_of, this.id)
+     ORDER BY p.design_no`,
+    [orgId, projectId],
+  );
+  return rows;
+}
+
+/**
+ * Opens another design of the same project, with its own baseline still to be uploaded. What is approved for the
+ * other designs stays as it is. Reviewers do this, so that a new baseline cannot be used to get round an approval.
+ */
+export async function startDesign(user: SessionUser, projectId: string, input: { form?: unknown }) {
+  requireCan(user, 'startDesign');
+  const { form } = input;
+  if (form !== 'towers' && form !== 'court') throw invalid('Choose towers or a courtyard.');
+  return withOrg(user.orgId, async (tx) => {
+    await findProject(tx, user.orgId, projectId);
+    const first = await findProject(tx, user.orgId, (await listDesigns(tx, user.orgId, projectId))[0]!.id);
+    await lockProject(tx, first.id);
+    const latest = (await listDesigns(tx, user.orgId, first.id)).at(-1)!; // read after the lock: someone may have just started one
+    if (!latest.started) throw conflict(`Design ${latest.designNo} is still waiting for its first brief. Use that one.`);
+    const designNo = latest.designNo + 1;
+    const { rows } = await tx.query<{ id: string }>(
+      `INSERT INTO projects (org_id, code, name, model_config, design_of, design_no) VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`,
+      [user.orgId, `${first.code}-${designNo}`, `${first.name}, design ${designNo}`, JSON.stringify({ ...first.modelConfig, form }), first.id, designNo],
+    );
+    return { id: rows[0]!.id, designNo };
   });
 }
 
 export async function findProject(tx: Tx, orgId: string, projectId: string): Promise<ProjectRow> {
   const { rows } = await tx.query<ProjectRow>(
-    'SELECT id, code, name, model_config AS "modelConfig" FROM projects WHERE org_id = $1 AND id = $2',
+    `${PROJECT_SQL} WHERE p.org_id = $1 AND p.id = $2`,
     [orgId, requireId(projectId, 'That project')],
   );
   if (!rows[0]) throw notFound('That project');
@@ -117,10 +164,10 @@ export async function getVersion(user: SessionUser, versionId: string) {
   requireCan(user, 'viewUnapproved');
   return withOrg(user.orgId, async (tx) => {
     const { rows } = await tx.query<{
-      id: string; projectId: string; projectName: string; versionNo: number; filename: string; mimeType: string;
+      id: string; projectId: string; projectName: string; modelConfig: ProjectRow['modelConfig']; versionNo: number; filename: string; mimeType: string;
       text: string; original: Uint8Array; sha256: string; uploadedBy: string; uploadedAt: Date;
     }>(
-      `SELECT v.id, v.project_id AS "projectId", p.name AS "projectName", v.version_no AS "versionNo", v.filename,
+      `SELECT v.id, v.project_id AS "projectId", p.name AS "projectName", p.model_config AS "modelConfig", v.version_no AS "versionNo", v.filename,
               v.mime_type AS "mimeType", v.text_content AS text, v.original, v.sha256,
               u.name AS "uploadedBy", v.uploaded_at AS "uploadedAt"
        FROM document_versions v JOIN projects p ON p.id = v.project_id JOIN users u ON u.id = v.uploaded_by
@@ -144,8 +191,8 @@ export async function saveVersion(tx: Tx, user: Pick<SessionUser, 'id' | 'orgId'
 
   const facts = parseFacts(file.text);
   const named = facts.find((f) => f.key === 'project')?.value;
-  if (named && !named.toLowerCase().includes(project.name.toLowerCase())) {
-    throw invalid(`This brief is for "${named}", not ${project.name}. Nothing was saved.`);
+  if (named && !named.toLowerCase().includes(project.briefName.toLowerCase())) {
+    throw invalid(`This brief is for "${named}", not ${project.briefName}. Nothing was saved.`);
   }
 
   const { rows: latest } = await tx.query<{ id: string; versionNo: number; sha256: string }>(

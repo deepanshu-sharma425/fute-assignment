@@ -34,7 +34,7 @@ Then set `AI_PROVIDER` and the matching key in `.env.local`. With `AI_PROVIDER=o
 | Account | Role |
 | --- | --- |
 | `designer@alpha.example` | Uploads briefs, runs comparisons |
-| `reviewer@alpha.example` | Approves or rejects |
+| `reviewer@alpha.example` | Approves or rejects, starts new designs |
 | `marketing@alpha.example` | Sees approved changes and Marketing alerts |
 | `reviewer@beta.example` | Reviewer in the other organisation |
 | `sales@alpha.example`, `designer@beta.example` | Extra accounts, to show Sales alerts and Beta uploads |
@@ -147,6 +147,15 @@ To help a reviewer study a change closely, the review page adds:
 `alpha-project-a-v3.txt` and `beta-project-b-v2.txt` are extra fictional briefs, written for this project, that change every part at once.
 
 These are illustrations, not design documents. **Download** saves a GLB file, and ready-made ones for the sample briefs are in [models/](models/).
+
+## Several designs of one project
+
+A project can hold more than one design. Each has its own baseline, versions, approvals, alerts and 3D model, and starting one leaves the others as they are.
+
+1. A reviewer opens the project, chooses towers or a courtyard for the model, and clicks **Start design 2**. Only reviewers can, so a designer cannot get round an approval by uploading a new baseline.
+2. A designer opens **Design 2** and uploads its first brief, then revisions as usual. `alpha-design-2-v1.txt` and `alpha-design-2-v2.txt` are fictional examples.
+
+A new design has to receive its first brief before the next one can be started. Every stored version also has its own page with its text and a 3D model of that version, seen by designers and reviewers only.
 
 ## Interface
 

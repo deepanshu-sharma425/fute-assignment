@@ -70,7 +70,7 @@ export default async function ComparisonPage({ params }: PageProps<'/review/[id]
                   labels={labels}
                   changed={changed}
                   sizes={sizeLabels(measures)}
-                  filename={`${comparison.projectName.toLowerCase().replaceAll(' ', '-')}-proposed-v${comparison.toVersion}`}
+                  filename={`${comparison.projectName.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-proposed-v${comparison.toVersion}`}
                   description={`3D illustration. ${proposed.map((c) => `${c.field}: ${c.oldValue ?? 'none'} becomes ${c.newValue ?? 'removed'}`).join('. ') || 'The approved design'}.`}
                 />
                 <p className="muted small">

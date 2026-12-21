@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { RunComparison, UploadForm } from '@/components/actions.tsx';
+import { NewDesign, RunComparison, UploadForm } from '@/components/actions.tsx';
 import { Swatch } from '@/components/change-visual.tsx';
 import { Revision } from '@/components/changes.tsx';
 import { FocusButton, ModelStage, StageProvider } from '@/components/stage.tsx';
@@ -9,7 +9,7 @@ import { clubhousePlan, massing, partFor } from '@/lib/model/build.ts';
 import { modelSpec, type ModelSpec } from '@/lib/model/spec.ts';
 import { currentUser, load, when } from '@/lib/page.ts';
 import { can } from '@/lib/permissions.ts';
-import { getProject, listVersions, type VersionRow } from '@/lib/services/projects.ts';
+import { getProject, listVersions, type Design, type VersionRow } from '@/lib/services/projects.ts';
 
 export const metadata: Metadata = { title: 'Project' };
 
@@ -21,6 +21,9 @@ export default async function ProjectPage({ params }: PageProps<'/projects/[id]'
   const uploads = can(user, 'uploadVersion');
   const facts = project.facts.filter((f) => f.key !== 'project');
   const spec = modelSpec(project.facts, project.modelConfig);
+  const latest = project.designs.at(-1)!;
+  const side = uploads ? <UploadForm projectId={project.id} first={versions?.length === 0} />
+    : can(user, 'startDesign') && latest.started ? <NewDesign projectId={project.id} next={latest.designNo + 1} /> : null;
 
   return (
     <>
@@ -31,11 +34,12 @@ export default async function ProjectPage({ params }: PageProps<'/projects/[id]'
               variant="hero"
               models={[{ label: 'Approved', spec }]}
               labels={facts.filter((f) => partFor(f.key) !== 'Overview').map((f) => ({ part: partFor(f.key), name: f.label, now: f.value }))}
-              filename={`${project.name.toLowerCase().replaceAll(' ', '-')}-approved`}
+              filename={`${project.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-approved`}
               description={`3D illustration of ${project.name}. ${facts.map((f) => `${f.label}: ${f.value}`).join('. ')}.`}
             >
-              <h1>{project.name}</h1>
+              <h1>{project.briefName}</h1>
               <p>The approved design. It changes only when a reviewer approves a change.</p>
+              <Designs designs={project.designs} current={project.id} />
             </ModelStage>
             <ul className="facts">
               {facts.map((f) => (
@@ -52,21 +56,32 @@ export default async function ProjectPage({ params }: PageProps<'/projects/[id]'
         </StageProvider>
       ) : (
         <div className="stack opening">
-          <h1>{project.name}</h1>
+          <h1>{project.briefName}</h1>
+          <Designs designs={project.designs} current={project.id} />
           <p className="muted">{uploads ? 'No brief yet. Upload version 1 and the building appears here.' : 'No approved brief yet. The building appears here once a designer uploads version 1.'}</p>
         </div>
       )}
       {versions ? (
-        <div className={uploads ? 'columns' : undefined}>
+        <div className={side ? 'columns' : undefined}>
           <section className="stack">
             <h2>Versions</h2>
             {versions.length ? <ol className="timeline" reversed>{versions.map((v, i) => <Version key={v.id} version={v} latest={i === 0} />)}</ol>
               : <p className="muted">Nothing has been uploaded.</p>}
           </section>
-          {uploads ? <UploadForm projectId={project.id} first={versions.length === 0} /> : null}
+          {side}
         </div>
       ) : null}
     </>
+  );
+}
+
+/** Moves between the designs of one project. */
+function Designs({ designs, current }: { designs: Design[]; current: string }) {
+  if (designs.length < 2) return null;
+  return (
+    <nav className="designs" aria-label="Designs">
+      {designs.map((d) => <Link key={d.id} href={`/projects/${d.id}`} aria-current={d.id === current ? 'page' : undefined}>Design {d.designNo}</Link>)}
+    </nav>
   );
 }
 

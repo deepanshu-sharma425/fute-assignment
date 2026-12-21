@@ -11,7 +11,7 @@ function useAction() {
   const [sending, setSending] = useState(false);
   const [refreshing, startTransition] = useTransition();
 
-  async function send(url: string, body: FormData | object, then?: string): Promise<boolean> {
+  async function send(url: string, body: FormData | object, then?: string | ((result: any) => string)): Promise<boolean> {
     setSending(true);
     setError(null);
     try {
@@ -21,7 +21,7 @@ function useAction() {
       const result = await response.json().catch(() => null);
       if (!response.ok) setError(result?.error?.message ?? 'The server did not answer properly. Try again.');
       startTransition(() => {
-        if (response.ok && then) router.replace(then);
+        if (response.ok && then) router.replace(typeof then === 'string' ? then : then(result));
         router.refresh(); // on failure too: a failed comparison has a new saved state to show
       });
       return response.ok;
@@ -127,6 +127,23 @@ export function RunComparison({ comparisonId, label, quiet, then }: { comparison
         <p className="muted">This usually takes a few seconds. Your upload is already saved.</p>
       </dialog>
     </div>
+  );
+}
+
+/** Opens another design of the project. Its baseline is the first brief a designer uploads to it. */
+export function NewDesign({ projectId, next }: { projectId: string; next: number }) {
+  const { send, error, busy } = useAction();
+  const [form, setForm] = useState<'towers' | 'court'>('court');
+  return (
+    <section className="stack">
+      <h2>Start design {next}</h2>
+      <p className="muted">It gets its own baseline, versions, approvals and 3D model. What is approved here stays as it is.</p>
+      <div className="segments orgs" role="group" aria-label="Layout of the 3D model">
+        {(['towers', 'court'] as const).map((f) => <button key={f} type="button" aria-pressed={form === f} onClick={() => setForm(f)}>{f === 'towers' ? 'Towers' : 'Courtyard'}</button>)}
+      </div>
+      <Problem>{error}</Problem>
+      <div><button disabled={busy} onClick={() => void send(`/api/projects/${projectId}/designs`, { form }, ({ id }) => `/projects/${id}`)}>Start design {next}</button></div>
+    </section>
   );
 }
 
