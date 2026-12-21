@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { DecisionForm, PrintReport, RunComparison } from '@/components/actions.tsx';
 import { ChangeVisual } from '@/components/change-visual.tsx';
 import { ChangeStatus, Impacts, Quote, Values } from '@/components/changes.tsx';
-import { DepartmentPlan, listNames, ModelAnalysis, names, Progress, ReportSummary } from '@/components/report.tsx';
+import { listNames, ModelAnalysis, names, Progress, ReportSummary } from '@/components/report.tsx';
 import { FocusOnScroll, ModelStage, StageProvider, type StageLabel } from '@/components/stage.tsx';
 import { sameValue } from '@/lib/brief.ts';
 import { describeDelta } from '@/lib/delta.ts';
@@ -93,7 +93,6 @@ export default async function ComparisonPage({ params }: PageProps<'/review/[id]
             </div>
           </StageProvider>
           {proposed.length ? <ModelAnalysis measures={measures} /> : null}
-          <DepartmentPlan changes={changes} provider={comparison.provider} />
           {canRerun ? <RunComparison comparisonId={comparison.id} label="Run the comparison again" quiet /> : null}
         </>
       ) : null}

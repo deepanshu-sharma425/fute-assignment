@@ -1,5 +1,3 @@
-import { Certainty } from '@/components/changes.tsx';
-import type { ProviderName } from '@/lib/ai/types.ts';
 import { written, type Measure } from '@/lib/model/measure.ts';
 import type { Change } from '@/lib/services/changes.ts';
 
@@ -36,7 +34,6 @@ export function movement({ before, after, unit }: Pick<Measure, 'before' | 'afte
 
 /** Both designs measured side by side. The figures come from our own code, not from the AI. */
 export function ModelAnalysis({ measures }: { measures: Measure[] }) {
-  const assumed = measures.some((m) => m.assumed.before || m.assumed.after);
   const star = <abbr title="Not in the brief">*</abbr>;
   return (
     <section className="stack analysis">
@@ -64,41 +61,6 @@ export function ModelAnalysis({ measures }: { measures: Measure[] }) {
             })}
           </tbody>
         </table>
-      </div>
-      <p className="muted small">
-        Calculated by the app, not by AI. Figures marked “From the model” follow from how the illustration is drawn, so do not use them as design dimensions.
-        {assumed ? ' * The brief does not say, so the model uses a default.' : ''}
-      </p>
-    </section>
-  );
-}
-
-/** The same impacts as the cards, turned round: one list of actions for each department. */
-export function DepartmentPlan({ changes, provider }: { changes: Change[]; provider: ProviderName | null }) {
-  const live = changes.filter((c) => c.status === 'pending' || c.status === 'approved');
-  const departments = names(live);
-  if (!departments.length) return null;
-  return (
-    <section className="stack">
-      <h2>What each department needs to do</h2>
-      <div className="plan">
-        {departments.map((department) => {
-          const rows = live.flatMap((c) => c.impacts.filter((i) => i.department === department).map((i) => ({ ...i, change: c })));
-          return (
-            <section key={department}>
-              <h3>{department}</h3>
-              <ul>
-                {rows.map(({ change, suggestedAction, certainty }) => (
-                  <li key={change.id}>
-                    <p><strong>{suggestedAction}</strong></p>
-                    <p className="small muted"><a href={`#change-${change.id}`}>{change.field}</a>, {change.status === 'approved' ? 'alert sent' : 'waiting for approval'}</p>
-                    <Certainty value={certainty} provider={provider} />
-                  </li>
-                ))}
-              </ul>
-            </section>
-          );
-        })}
       </div>
     </section>
   );

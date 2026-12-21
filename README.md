@@ -154,7 +154,7 @@ The colours, typefaces and square, ruled layout follow [futeservices.com](https:
 
 Light and dark mode follow the device until someone uses the switch, which is remembered in a cookie. In dark mode the model is shown at dusk with its windows lit. Pages fade into each other, the highlight slides between tabs, and report cards ease in while scrolling. This uses CSS and React's view transitions, with no animation library, and older browsers simply skip it. All of it is turned off for people whose device asks for reduced motion.
 
-The review page doubles as a report: a summary, each change with its quotes, and the actions for each department. **Print report** gives a clean paper version. The AI service used is not named on screen. It is stored with every run in `ai_calls`, and runs made with offline rules are always marked as not AI.
+The review page doubles as a report: a summary, each change with its quotes and effects, and the two designs measured side by side. **Print report** gives a clean paper version. The AI service used is not named on screen. It is stored with every run in `ai_calls`, and runs made with offline rules are always marked as not AI.
 
 ## Adding organisations
 
