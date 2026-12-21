@@ -1,9 +1,12 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { RunComparison, UploadForm } from '@/components/actions.tsx';
+import { Swatch } from '@/components/change-visual.tsx';
 import { Revision } from '@/components/changes.tsx';
-import { ModelViewer } from '@/components/model-viewer.tsx';
-import { modelSpec } from '@/lib/model/spec.ts';
+import { FocusButton, ModelStage, StageProvider } from '@/components/stage.tsx';
+import type { Fact } from '@/lib/brief.ts';
+import { clubhousePlan, partFor } from '@/lib/model/build.ts';
+import { modelSpec, type ModelSpec } from '@/lib/model/spec.ts';
 import { currentUser, load, when } from '@/lib/page.ts';
 import { can } from '@/lib/permissions.ts';
 import { getProject, listVersions, type VersionRow } from '@/lib/services/projects.ts';
@@ -15,43 +18,73 @@ export default async function ProjectPage({ params }: PageProps<'/projects/[id]'
   const { id } = await params;
   const project = await load(getProject(user, id));
   const versions = can(user, 'viewUnapproved') ? await load(listVersions(user, id)) : null;
+  const uploads = can(user, 'uploadVersion');
   const facts = project.facts.filter((f) => f.key !== 'project');
+  const spec = modelSpec(project.facts, project.modelConfig);
 
   return (
     <>
-      <div className="stack">
-        <h1>{project.name}</h1>
-        <p className="muted">{facts.length ? 'The approved brief. Changes appear here only after a reviewer approves them.' : versions ? 'No brief yet. Once a designer uploads version 1, its values appear here.' : 'No approved brief yet.'}</p>
-      </div>
       {facts.length ? (
-        <section className="project" aria-label="Approved brief">
-          <ModelViewer
-            models={[{ label: 'Approved', spec: modelSpec(project.facts, project.modelConfig) }]}
-            filename={`${project.name.toLowerCase().replaceAll(' ', '-')}-approved`}
-            description={`3D illustration of ${project.name}. ${facts.map((f) => `${f.label}: ${f.value}`).join('. ')}.`}
-          />
-          <dl className="facts pad">{facts.map((f) => <div key={f.key}><dt>{f.label}</dt><dd>{f.value}</dd></div>)}</dl>
-        </section>
-      ) : null}
+        <StageProvider>
+          <section className="full hero" aria-label="Approved brief">
+            <ModelStage
+              variant="hero"
+              models={[{ label: 'Approved', spec }]}
+              labels={facts.filter((f) => partFor(f.key) !== 'Overview').map((f) => ({ part: partFor(f.key), name: f.label, now: f.value }))}
+              filename={`${project.name.toLowerCase().replaceAll(' ', '-')}-approved`}
+              description={`3D illustration of ${project.name}. ${facts.map((f) => `${f.label}: ${f.value}`).join('. ')}.`}
+            >
+              <h1>{project.name}</h1>
+              <p>The approved design. It changes only when a reviewer approves a change.</p>
+            </ModelStage>
+            <ul className="facts">
+              {facts.map((f) => (
+                <li key={f.key}>
+                  <FocusButton part={partFor(f.key)}>
+                    <span className="fact-name">{f.label}</span>
+                    <strong>{/facade/.test(f.key) ? <Swatch material={f.value} /> : null}{f.value}</strong>
+                    <span className="fact-note">{drawnAs(f, spec)}</span>
+                  </FocusButton>
+                </li>
+              ))}
+            </ul>
+          </section>
+        </StageProvider>
+      ) : (
+        <div className="stack opening">
+          <h1>{project.name}</h1>
+          <p className="muted">{uploads ? 'No brief yet. Upload version 1 and the building appears here.' : 'No approved brief yet. The building appears here once a designer uploads version 1.'}</p>
+        </div>
+      )}
       {versions ? (
-        <div className={can(user, 'uploadVersion') ? 'columns' : undefined}>
+        <div className={uploads ? 'columns' : undefined}>
           <section className="stack">
             <h2>Versions</h2>
-            {versions.length ? <ul className="sheet lines">{versions.map((v, i) => <Version key={v.id} version={v} latest={i === 0} />)}</ul>
+            {versions.length ? <ol className="timeline" reversed>{versions.map((v, i) => <Version key={v.id} version={v} latest={i === 0} />)}</ol>
               : <p className="muted">Nothing has been uploaded.</p>}
           </section>
-          {can(user, 'uploadVersion') ? <UploadForm projectId={project.id} first={versions.length === 0} /> : null}
+          {uploads ? <UploadForm projectId={project.id} first={versions.length === 0} /> : null}
         </div>
       ) : null}
     </>
   );
 }
 
+/** Says how a value appears in the model, so nobody mistakes the illustration for a drawing. */
+function drawnAs({ key }: Fact, spec: ModelSpec): string {
+  const plan = clubhousePlan(spec.clubhouseSqm);
+  if (key === 'clubhouse_area' && plan) return `Drawn to scale: ${plan.floors} ${plan.floors === 1 ? 'floor' : 'floors'}, ${+plan.width.toFixed(1)} × ${plan.depth} m`;
+  if (/facade/.test(key)) return spec.facade.known ? 'Shown on the entrance and piers' : 'No preset for this material, so shown in grey';
+  if (/apartment_mix/.test(key) && spec.apartments.length) return 'Sets the width of each apartment';
+  if (/gallery/.test(key)) return 'The pavilion on the site';
+  return 'Not shown in the model';
+}
+
 function Version({ version: v, latest }: { version: VersionRow; latest: boolean }) {
   const [text, tone] = describe(v);
   const runnable = latest && v.comparisonId && (v.comparisonStatus === 'queued' || v.comparisonStatus === 'failed');
   return (
-    <li className="versions">
+    <li>
       <Revision no={v.versionNo} />
       <div>
         <p><Link href={`/versions/${v.id}`}>{v.filename}</Link></p>

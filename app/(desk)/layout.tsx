@@ -1,5 +1,6 @@
 import type { CSSProperties, ReactNode } from 'react';
 import { SignOut } from '@/components/actions.tsx';
+import { ThemeToggle } from '@/components/theme.tsx';
 import { Nav } from '@/components/nav.tsx';
 import { currentUser } from '@/lib/page.ts';
 import { can } from '@/lib/permissions.ts';
@@ -12,7 +13,7 @@ export default async function DeskLayout({ children }: { children: ReactNode }) 
   const seesDrafts = can(user, 'viewUnapproved');
   const [org, unread, open] = await Promise.all([getOrganisation(user), countUnread(user), seesDrafts ? listOpenComparisons(user) : []]);
   return (
-    <div style={{ '--accent': org.accentColor } as CSSProperties}>
+    <div className="desk" style={{ '--accent': org.accentColor } as CSSProperties}>
       <header className="bar">
         <div className="bar-inner">
           <span className="org">{org.name}</span>
@@ -22,7 +23,7 @@ export default async function DeskLayout({ children }: { children: ReactNode }) 
             { href: '/changes', label: 'Approved changes' },
             { href: '/alerts', label: 'Alerts', count: unread },
           ]} />
-          <div className="who small"><span className="name">{user.name}</span><SignOut /></div>
+          <div className="who small"><span className="name">{user.name}</span><SignOut /><ThemeToggle /></div>
         </div>
       </header>
       <main className="main">{children}</main>

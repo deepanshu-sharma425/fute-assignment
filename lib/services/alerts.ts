@@ -9,6 +9,7 @@ export interface Alert extends Impact {
   projectId: string;
   projectName: string;
   field: string;
+  fieldKey: string;
   oldValue: string | null;
   newValue: string | null;
   createdAt: Date;
@@ -22,7 +23,7 @@ const params = (user: SessionUser) => [user.orgId, user.id, user.role, user.depa
 export function listAlerts(user: SessionUser): Promise<Alert[]> {
   return withOrg(user.orgId, async (tx) => {
     const { rows } = await tx.query<Alert>(
-      `SELECT a.id, p.id AS "projectId", p.name AS "projectName", ch.field, ch.old_value AS "oldValue", ch.new_value AS "newValue",
+      `SELECT a.id, p.id AS "projectId", p.name AS "projectName", ch.field, ch.field_key AS "fieldKey", ch.old_value AS "oldValue", ch.new_value AS "newValue",
               i.department, i.impact, i.certainty, i.suggested_action AS "suggestedAction", a.created_at AS "createdAt",
               EXISTS (SELECT 1 FROM alert_reads r WHERE r.alert_id = a.id AND r.user_id = $2) AS read
        FROM alerts a JOIN change_impacts i ON i.id = a.impact_id JOIN changes ch ON ch.id = a.change_id

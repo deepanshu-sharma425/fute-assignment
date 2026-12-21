@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { ChangeStatus, Revision, Values } from '@/components/changes.tsx';
+import { describeDelta } from '@/lib/delta.ts';
 import { currentUser, load, when } from '@/lib/page.ts';
 import { listDecisions, listOpenComparisons } from '@/lib/services/changes.ts';
 
@@ -17,9 +18,9 @@ export default async function ReviewPage() {
       <section className="stack">
         <h2>Pending</h2>
         {open.length ? (
-          <ul className="sheet lines">
+          <ul className="timeline">
             {open.map((c) => (
-              <li key={c.id} className="versions">
+              <li key={c.id}>
                 <Revision no={c.toVersion} />
                 <div>
                   <h3><Link href={`/review/${c.id}`}>{c.projectName}, version {c.toVersion}</Link></h3>
@@ -39,7 +40,7 @@ export default async function ReviewPage() {
             {decisions.map((d) => (
               <li key={d.id} className="stack" style={{ gap: '0.25rem' }}>
                 <div className="row between"><h3><Link href={`/review/${d.comparisonId}`}>{d.field}</Link></h3><ChangeStatus status={d.status} /></div>
-                <Values from={d.oldValue} to={d.newValue} compact />
+                <Values from={d.oldValue} to={d.newValue} compact note={describeDelta(d.oldValue, d.newValue)?.text} />
                 {d.comment ? <p>“{d.comment}”</p> : null}
                 <p className="muted small">{d.reviewer}, {when(d.decidedAt!)}. {d.projectName}, version {d.toVersion}</p>
               </li>

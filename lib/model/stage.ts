@@ -1,0 +1,342 @@
+import * as THREE from 'three';
+import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { buildModel, viewpoints, type PartName, type Viewpoint } from './build.ts';
+import { BUILT, createEffects } from './effects.ts';
+import type { ModelSpec } from './spec.ts';
+
+export type Layout = 'single' | 'slide' | 'beside';
+
+export interface StageOptions {
+  calm: boolean; // the visitor prefers reduced motion: everything jumps straight to its end state
+  hero: boolean; // a heading is laid over the picture, so leave room for it
+  onDrag: () => void;
+  onLayout: (stacked: boolean) => void;
+  /** Called for each drawn frame with the on-screen position of a label, or null when it is out of view. */
+  placeLabel: (part: PartName, at: { x: number; y: number; side: 0 | 1 } | null) => void;
+}
+
+const easeOut = (t: number) => 1 - (1 - t) ** 3;
+const easeInOut = (t: number) => (t < 0.5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2);
+const AMBIENT_MS = 5000; // wind and water settle this long after the last interaction
+
+/** Owns the canvas: scenes, camera, light and animation. React only tells it what to show. */
+export function createStage(canvas: HTMLCanvasElement, options: StageOptions) {
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.autoUpdate = false;
+  renderer.toneMapping = THREE.NeutralToneMapping;
+  renderer.toneMappingExposure = 1.05;
+  renderer.autoClear = false;
+
+  const effects = createEffects();
+  const camera = new THREE.PerspectiveCamera(30, 1, 1, 900);
+  const controls = new OrbitControls(camera, canvas);
+  controls.enableZoom = false; // so the page still scrolls over the model
+  controls.enablePan = false;
+  controls.enableDamping = !options.calm;
+  controls.maxPolarAngle = Math.PI * 0.485;
+  canvas.style.touchAction = 'pan-y';
+
+  let panes: { spec: ModelSpec; key: string; model: THREE.Group; scene: THREE.Scene; sun: THREE.DirectionalLight; sky: THREE.HemisphereLight; lamps: THREE.PointLight[] }[] = [];
+  let places: Partial<Record<PartName, Viewpoint>> = {};
+  let framed = true; // false once the visitor has turned the model by hand
+  let layout: Layout = 'single';
+  let split = 0.5;
+  let part: PartName = 'Overview';
+  let visible = true;
+  let opened = false;
+
+  // --- Animation loop: runs only while something is moving -------------------------------
+  const tweens = new Map<string, { begin: number; ms: number; step: (t: number) => void }>();
+  let frame = 0;
+  let last = 0;
+  let ambientUntil = 0;
+  let breeze = 0;
+  let shadowsDirty = true;
+
+  function tween(name: string, ms: number, step: (t: number) => void) {
+    if (options.calm || ms === 0) {
+      tweens.delete(name);
+      step(1);
+    } else tweens.set(name, { begin: performance.now(), ms, step });
+    wake();
+  }
+  const wake = () => void (frame ||= requestAnimationFrame(tick));
+  const stir = () => {
+    if (!options.calm) ambientUntil = performance.now() + AMBIENT_MS;
+    wake();
+  };
+
+  function tick(now: number) {
+    frame = 0;
+    const seconds = Math.min((now - last) / 1000, 0.05);
+    last = now;
+    for (const [name, t] of tweens) {
+      const progress = Math.min(1, Math.max(0, now - t.begin) / t.ms);
+      if (progress === 1) tweens.delete(name);
+      t.step(progress);
+    }
+    breeze += ((now < ambientUntil ? 1 : 0) - breeze) * Math.min(1, seconds * 1.5);
+    effects.time.value += seconds * breeze;
+    const drifting = controls.update();
+    if (visible) render();
+    if (tweens.size || drifting || breeze > 0.01) wake();
+  }
+
+  /** The size of one picture, and the share of each side kept clear for text and controls. */
+  function view() {
+    const { clientWidth: width, clientHeight: height } = canvas;
+    const mode = panes.length > 1 ? layout : 'single';
+    const stacked = mode === 'beside' && width < 640;
+    const w = mode === 'beside' && !stacked ? width / 2 : width;
+    const h = stacked ? height / 2 : height;
+    const pad = !options.hero ? { left: 0.03, right: 0.03, top: 0.09, bottom: 0.05 }
+      : width > 900 ? { left: 0.2, right: 0.02, top: 0.06, bottom: 0.12 } : { left: 0.02, right: 0.02, top: 0.2, bottom: 0.14 };
+    return { mode, stacked, w, h, pad };
+  }
+
+  /** Finds the distance and centre at which every corner of a part just fits the free space, whatever its size. */
+  function fit(place: Viewpoint, open: boolean) {
+    const { w, h, pad } = view();
+    const up = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+    const limitX = up * (w / h) * (1 - pad.left - pad.right) * 0.97;
+    const limitY = up * (1 - pad.top - pad.bottom) * 0.97;
+    const right = new THREE.Vector3(0, 1, 0).cross(place.from).normalize();
+    const top = place.from.clone().cross(right);
+    const target = place.centre.clone();
+    // Floors rise when the model is opened up, so make room for them.
+    const corners = open ? place.corners.map((c) => c.clone().setY(c.y * 1.5)) : place.corners;
+    let distance = 100;
+    for (let pass = 0; pass < 6; pass++) {
+      distance = 0;
+      const points = corners.map((c) => {
+        const p = c.clone().sub(target);
+        return { x: p.dot(right), y: p.dot(top), z: p.dot(place.from) };
+      });
+      for (const { x, y, z } of points) distance = Math.max(distance, Math.abs(x) / limitX + z, Math.abs(y) / limitY + z);
+      const across = points.map(({ x, z }) => x / (distance - z));
+      const tall = points.map(({ y, z }) => y / (distance - z));
+      target.addScaledVector(right, ((Math.min(...across) + Math.max(...across)) / 2) * distance * 0.8);
+      target.addScaledVector(top, ((Math.min(...tall) + Math.max(...tall)) / 2) * distance * 0.8);
+    }
+    return { target, orbit: new THREE.Spherical().setFromVector3(place.from.clone().multiplyScalar(distance / place.fill)) };
+  }
+
+  // --- Drawing ------------------------------------------------------------------------------
+  function render() {
+    const { clientWidth: width, clientHeight: height } = canvas;
+    if (!width || !height || !panes.length) return;
+    const { mode, stacked, w, h, pad } = view();
+    camera.aspect = w / h;
+    // Shift the picture so the model is centred in the space the heading and controls leave free.
+    camera.setViewOffset(w, h, (-(pad.left - pad.right) / 2) * w, (-(pad.top - pad.bottom) / 2) * h, w, h);
+    camera.updateProjectionMatrix();
+
+    renderer.setScissorTest(false);
+    renderer.clear();
+    renderer.setScissorTest(true);
+    panes.forEach(({ scene }, i) => {
+      if (mode === 'slide') {
+        const cut = Math.round(width * split);
+        renderer.setViewport(0, 0, width, height);
+        renderer.setScissor(i ? cut : 0, 0, i ? width - cut : cut, height);
+      } else {
+        const x = mode === 'beside' && !stacked ? i * w : 0;
+        const y = stacked ? (1 - i) * h : 0;
+        renderer.setViewport(x, y, w, h);
+        renderer.setScissor(x, y, w, h);
+      }
+      renderer.shadowMap.needsUpdate = shadowsDirty;
+      renderer.render(scene, camera);
+    });
+    shadowsDirty = false;
+
+    for (const [name, place] of Object.entries(places) as [PartName, Viewpoint][]) {
+      const at = place.pin.clone().project(camera);
+      const x = ((at.x + 1) / 2) * width;
+      const y = ((1 - at.y) / 2) * height;
+      const inside = at.z < 1 && x > 60 && x < width - 60 && y > 40 && y < height - 60;
+      options.placeLabel(name, inside && mode !== 'beside' && effects.explode.value < 0.02 ? { x, y, side: mode === 'slide' && x > width * split ? 1 : 0 } : null);
+    }
+  }
+
+  // --- What is shown ------------------------------------------------------------------------
+  const allowShadows = () => void (shadowsDirty = true);
+
+  function setBuild(groups: THREE.Object3D[], value: number) {
+    for (const group of groups) group.userData.build.value = value;
+    allowShadows();
+  }
+  function assemble(groups: THREE.Object3D[], from = 0, ms = 3800) {
+    if (!options.calm) setBuild(groups, from);
+    tween(`build ${groups[0]?.id}`, ms, (t) => setBuild(groups, from + (BUILT - from) * t));
+  }
+
+  function light(night: number) {
+    effects.night.value = night;
+    for (const { sun, sky, lamps } of panes) {
+      const low = Math.sin(night * Math.PI); // a golden moment on the way to dusk
+      sun.position.set(-55 - 50 * night, 85 - 45 * low, 70 - 30 * night);
+      sun.intensity = 2.9 * (1 - night) + 0.45 * night + low * 0.8;
+      sun.color.set('#fff3e0').lerp(new THREE.Color('#ff9a4d'), low * 0.9).lerp(new THREE.Color('#8fa4e8'), night ** 3);
+      sky.intensity = 1.7 - 1.05 * night;
+      sky.color.set('#e6f0f7').lerp(new THREE.Color('#6b7fc4'), night);
+      sky.groundColor.set('#a89f90').lerp(new THREE.Color('#5a4a52'), night);
+      for (const lamp of lamps) lamp.intensity = lamp.userData.power * night;
+    }
+    allowShadows();
+  }
+
+  function createPane(spec: ModelSpec, key: string) {
+    const model = buildModel(spec, effects);
+    const scene = new THREE.Scene();
+    const sun = new THREE.DirectionalLight();
+    sun.castShadow = true;
+    sun.shadow.mapSize.set(2048, 2048);
+    Object.assign(sun.shadow.camera, { left: -90, right: 90, top: 85, bottom: -75, near: 10, far: 280 });
+    sun.shadow.normalBias = 0.12;
+    const sky = new THREE.HemisphereLight();
+    const spots = viewpoints(model);
+    const lamps = ([['Entrance', 900, 15], ['Clubhouse', 1100, 17], ['Sales gallery', 500, 8]] as const).flatMap(([name, power, ahead]) => {
+      const at = spots[name]?.centre;
+      if (!at) return [];
+      const lamp = new THREE.PointLight('#ffb870', 0, 60);
+      lamp.position.set(at.x, 5, at.z + ahead);
+      lamp.userData.power = power;
+      return [lamp];
+    });
+    scene.add(model, sun, sky, ...lamps);
+    return { spec, key, model, scene, sun, sky, lamps };
+  }
+
+  function disposePane({ model, sun }: (typeof panes)[number]) {
+    sun.shadow.dispose();
+    model.traverse((o) => {
+      if (!(o instanceof THREE.Mesh)) return;
+      o.geometry.dispose();
+      (o.material as THREE.Material).dispose();
+      o.customDepthMaterial?.dispose();
+    });
+  }
+
+  /** Shows these models. After an approval, only the parts that changed are rebuilt before your eyes. */
+  function setModels(specs: ModelSpec[], intro: boolean) {
+    const first = panes.length === 0;
+    const before = panes;
+    panes = specs.map((spec, i) => {
+      const key = JSON.stringify(spec);
+      return before[i]?.key === key ? before[i] : createPane(spec, key);
+    });
+    panes.forEach((pane, i) => {
+      const old = before[i];
+      if (old === pane) return;
+      const facadeChanged = old && old.spec.facade.name !== pane.spec.facade.name;
+      const changed = pane.model.children.filter((group) =>
+        old ? group.name === 'Clubhouse' || (facadeChanged && /Entrance|gable/.test(group.name)) : intro);
+      if (changed.length) assemble(changed, old ? 0.7 : 0, old ? 3000 : 3800);
+    });
+    before.filter((pane) => !panes.includes(pane)).forEach(disposePane);
+    places = viewpoints(panes[0]!.model);
+    light(effects.night.value);
+    if (first) go(part, intro ? 3400 : 0, intro);
+    else if (framed) go(part, 1200);
+    stir();
+  }
+
+  // --- Camera -------------------------------------------------------------------------------
+  function go(name: PartName, ms = 1100, intro = false) {
+    const place = places[name] ?? places.Overview;
+    if (!place) return;
+    part = name;
+    framed = true;
+    const { target, orbit: end } = fit(place, opened);
+    const fromTarget = intro ? target.clone().setY(target.y - 5) : controls.target.clone();
+    const start = intro ? new THREE.Spherical(end.radius * 1.25, end.phi + 0.22, end.theta - 0.9) : new THREE.Spherical().setFromVector3(camera.position.clone().sub(controls.target));
+    // Turn the short way round.
+    const turn = THREE.MathUtils.euclideanModulo(end.theta - start.theta + Math.PI, 2 * Math.PI) - Math.PI;
+    tween('camera', ms, (t) => {
+      const e = intro ? easeOut(t) : easeInOut(t);
+      controls.target.lerpVectors(fromTarget, target, e);
+      const at = new THREE.Spherical(THREE.MathUtils.lerp(start.radius, end.radius, e), THREE.MathUtils.lerp(start.phi, end.phi, e), start.theta + turn * e);
+      camera.position.setFromSpherical(at).add(controls.target);
+    });
+  }
+
+  const slide = (value: number, ms: number) => {
+    const from = split;
+    tween('split', ms, (t) => {
+      split = from + (value - from) * easeInOut(t);
+      onSplit(split);
+    });
+  };
+  let onSplit = (_value: number) => {};
+
+  // --- Wiring -------------------------------------------------------------------------------
+  controls.addEventListener('change', wake);
+  controls.addEventListener('start', () => {
+    tweens.delete('camera');
+    stir();
+    framed = false;
+    options.onDrag();
+  });
+  canvas.addEventListener('pointermove', stir);
+  const size = new ResizeObserver(() => {
+    renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+    renderer.setSize(canvas.clientWidth, canvas.clientHeight, false);
+    options.onLayout(canvas.clientWidth < 640);
+    if (!panes.length) return;
+    if (framed && !tweens.has('camera')) go(part, 0);
+    render(); // draw at once: resizing clears the canvas
+  });
+  size.observe(canvas);
+  const seen = new IntersectionObserver(([entry]) => {
+    visible = entry!.isIntersecting;
+    if (visible) wake();
+  });
+  seen.observe(canvas);
+
+  return {
+    setModels,
+    go,
+    replay: () => panes.forEach((pane) => assemble(pane.model.children)),
+    setNight(on: boolean, ms = 2600) {
+      const from = effects.night.value;
+      tween('night', ms, (t) => light(from + ((on ? 1 : 0) - from) * easeInOut(t)));
+      stir();
+    },
+    setExplode(on: boolean) {
+      opened = on;
+      const from = effects.explode.value;
+      tween('explode', 1500, (t) => {
+        effects.explode.value = from + ((on ? 1 : 0) - from) * easeInOut(t);
+        allowShadows();
+      });
+      go(part, 1500);
+    },
+    setLayout(next: Layout) {
+      layout = next;
+      if (framed && panes.length) go(part, 0);
+      wake();
+    },
+    /** Divider position from 0 to 1. `onChange` keeps the handle on the page in step with it. */
+    setSplit(value: number, ms = 0) {
+      if (!ms) tweens.delete('split');
+      slide(value, ms);
+    },
+    onSplit(listener: (value: number) => void) {
+      onSplit = listener;
+    },
+    dispose() {
+      cancelAnimationFrame(frame);
+      tweens.clear();
+      size.disconnect();
+      seen.disconnect();
+      controls.dispose();
+      canvas.removeEventListener('pointermove', stir);
+      panes.forEach(disposePane);
+      renderer.dispose();
+    },
+  };
+}
+
+export type Stage = ReturnType<typeof createStage>;

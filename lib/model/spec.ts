@@ -22,15 +22,20 @@ const facades: [RegExp, ModelSpec['facade']['pattern'], string[]][] = [
   [/glass/i, 'slab', ['#8FB3C4', '#9BBDCD', '#84A9BB']],
 ];
 
+/** Colours and pattern for a material named in a brief; plain grey if we have no preset for it. */
+export function facadeStyle(name: string | null): Omit<ModelSpec['facade'], 'name'> {
+  const match = name ? facades.find(([pattern]) => pattern.test(name)) : undefined;
+  return { pattern: match?.[1] ?? 'slab', colors: match?.[2] ?? ['#BDBDB8', '#B5B5B0'], known: Boolean(match) };
+}
+
 export function modelSpec(facts: Fact[], config: { form?: ModelSpec['form']; trees?: ModelSpec['trees'] }): ModelSpec {
   const value = (pattern: RegExp) => facts.find((f) => pattern.test(f.key))?.value ?? null;
   const facade = value(/facade/);
-  const match = facade ? facades.find(([pattern]) => pattern.test(facade)) : undefined;
   const area = value(/clubhouse_area/)?.match(/\d[\d,]*(\.\d+)?/)?.[0].replaceAll(',', '');
   return {
     form: config.form ?? 'towers',
     trees: config.trees ?? 'conifer',
-    facade: { name: facade, pattern: match?.[1] ?? 'slab', colors: match?.[2] ?? ['#BDBDB8', '#B5B5B0'], known: Boolean(match) },
+    facade: { name: facade, ...facadeStyle(facade) },
     clubhouseSqm: area ? Math.min(Number(area), 6000) : null,
     apartments: [...new Set(value(/apartment_mix/)?.match(/\d+/g)?.map(Number) ?? [])].slice(0, 4),
   };

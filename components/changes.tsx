@@ -10,17 +10,23 @@ export function Revision({ no }: { no: number }) {
   );
 }
 
-export function Values({ from, to, compact }: { from: string | null; to: string | null; compact?: boolean }) {
+export function Values({ from, to, compact, note }: { from: string | null; to: string | null; compact?: boolean; note?: string }) {
   return (
     <p className={`values${compact ? ' compact' : ''}`}>
       {from ? <del>{from}</del> : <span className="muted">Not in the earlier version</span>}
       <span aria-hidden="true">→</span><span className="visually-hidden">changes to</span>
       {to ? <ins>{to}</ins> : <span className="muted">Removed</span>}
+      {note ? <span className="delta">{note}</span> : null}
     </p>
   );
 }
 
 const certaintyText = { stated: 'Stated in the brief', inferred: 'Inferred by the AI', uncertain: 'Uncertain, please check' };
+
+export function Certainty({ value, provider }: { value: Impact['certainty']; provider?: ProviderName | null }) {
+  const text = certaintyText[value];
+  return <p className={`certainty ${value}`}>{provider === 'offline' ? text.replace('by the AI', 'by offline rules') : text}</p>;
+}
 
 export function Impacts({ impacts, provider }: { impacts: Impact[]; provider?: ProviderName }) {
   if (!impacts.length) return <p className="muted">No affected department was listed, so approving this sends no alert.</p>;
@@ -32,7 +38,7 @@ export function Impacts({ impacts, provider }: { impacts: Impact[]; provider?: P
           <div>
             <p>{i.impact}</p>
             <p>{i.suggestedAction}</p>
-            <p className={`small certainty ${i.certainty}`}>{provider === 'offline' ? certaintyText[i.certainty].replace('by the AI', 'by offline rules') : certaintyText[i.certainty]}</p>
+            <Certainty value={i.certainty} provider={provider} />
           </div>
         </li>
       ))}

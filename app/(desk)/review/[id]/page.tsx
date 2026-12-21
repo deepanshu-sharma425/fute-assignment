@@ -1,9 +1,13 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { DecisionForm, RunComparison } from '@/components/actions.tsx';
+import { DecisionForm, PrintReport, RunComparison } from '@/components/actions.tsx';
+import { ChangeVisual } from '@/components/change-visual.tsx';
 import { ChangeStatus, Impacts, Quote, Values } from '@/components/changes.tsx';
-import { ModelViewer } from '@/components/model-viewer.tsx';
+import { DepartmentPlan, listNames, names, Progress, ReportSummary } from '@/components/report.tsx';
+import { FocusOnScroll, ModelStage, StageProvider, type StageLabel } from '@/components/stage.tsx';
 import { sameValue } from '@/lib/brief.ts';
+import { describeDelta } from '@/lib/delta.ts';
+import { partFor } from '@/lib/model/build.ts';
 import { applyChanges, modelSpec } from '@/lib/model/spec.ts';
 import { currentUser, load, when } from '@/lib/page.ts';
 import { can } from '@/lib/permissions.ts';
@@ -18,18 +22,27 @@ export default async function ComparisonPage({ params }: PageProps<'/review/[id]
   const { changes, approved, status } = comparison;
   const proposed = changes.filter((c) => c.status === 'pending' && c.evidenceVerified);
   const now = modelSpec(approved, comparison.modelConfig);
-  const next = { ...modelSpec(applyChanges(approved, proposed), comparison.modelConfig), previousClubhouseSqm: now.clubhouseSqm };
-  if (next.previousClubhouseSqm === next.clubhouseSqm) next.previousClubhouseSqm = null;
+  const next = modelSpec(applyChanges(approved, proposed), comparison.modelConfig);
+  if (next.clubhouseSqm !== now.clubhouseSqm) next.previousClubhouseSqm = now.clubhouseSqm;
+  const labels: StageLabel[] = changes.filter((c) => c.status === 'pending' || c.status === 'approved').filter((c) => partFor(c.fieldKey) !== 'Overview').map((c) => ({
+    part: partFor(c.fieldKey),
+    name: c.field,
+    now: approved.find((f) => f.key === c.fieldKey)?.value ?? 'Not set',
+    next: c.status === 'pending' ? c.newValue ?? 'Removed' : c.newValue ?? undefined,
+  }));
+  const reviewer = can(user, 'decideChange');
   const canRerun = status === 'ready' && changes.every((c) => c.status === 'pending');
 
   return (
     <>
       <div className="stack">
         <p><Link href={`/projects/${comparison.projectId}`}>{comparison.projectName}</Link></p>
-        <h1>Version {comparison.toVersion} compared with version {comparison.fromVersion}</h1>
+        <div className="row between">
+          <h1>Version {comparison.toVersion} compared with version {comparison.fromVersion}</h1>
+          {changes.length ? <PrintReport /> : null}
+        </div>
         <p className="muted">
           Read the stored <Link href={`/versions/${comparison.fromVersionId}`}>version {comparison.fromVersion}</Link> and <Link href={`/versions/${comparison.toVersionId}`}>version {comparison.toVersion}</Link>.
-          {status === 'ready' && comparison.provider && comparison.provider !== 'offline' ? ` Compared by ${comparison.provider === 'groq' ? 'Groq' : 'OpenAI'}, model ${comparison.model}. Every quote was checked against the stored files.` : ''}
         </p>
         {status === 'ready' && comparison.provider === 'offline' ? <p className="notice">This used the offline demo rules, not AI. An administrator can turn on a real AI provider in the server settings.</p> : null}
         {comparison.errorMessage ? <p className="notice bad">{comparison.errorMessage}</p> : null}
@@ -40,46 +53,76 @@ export default async function ComparisonPage({ params }: PageProps<'/review/[id]
         <RunComparison comparisonId={comparison.id} label={status === 'queued' ? 'Run AI comparison' : 'Try again'} />
       ) : status === 'analysing' ? <p>The comparison is running. Refresh this page in a moment.</p> : null}
 
-      {proposed.length ? (
-        <section className="sheet" aria-label="3D comparison" style={{ overflow: 'hidden' }}>
-          <ModelViewer
-            models={[{ label: 'Approved now', spec: now }, { label: 'If all are approved', spec: next }]}
-            filename={`${comparison.projectName.toLowerCase().replaceAll(' ', '-')}-proposed-v${comparison.toVersion}`}
-            description={`Side-by-side 3D illustration. ${proposed.map((c) => `${c.field}: ${c.oldValue ?? 'none'} becomes ${c.newValue ?? 'removed'}`).join('. ')}.`}
-          />
-        </section>
-      ) : null}
-
       {status === 'ready' && !changes.length ? <p>No new differences were found, so there is nothing to approve.</p> : null}
-      {changes.map((change) => (
-        <ChangeCard key={change.id} change={change} approvedValue={approved.find((f) => f.key === change.fieldKey)?.value ?? null}>
-          {change.status === 'pending' && status === 'ready' ? (
-            can(user, 'decideChange') ? <DecisionForm changeId={change.id} canApprove={change.evidenceVerified} commentAlways={org.commentRequired === 'always'} />
-              : <p className="muted">A reviewer decides on this change.</p>
-          ) : null}
-        </ChangeCard>
-      ))}
-      {canRerun && changes.length ? <RunComparison comparisonId={comparison.id} label="Run the comparison again" quiet /> : null}
+
+      {changes.length ? (
+        <>
+          <ReportSummary changes={changes} run={comparison.run} provider={comparison.provider} model={comparison.model} />
+          <StageProvider>
+            <div className="wide review">
+              <div className="review-model">
+                <ModelStage
+                  variant="panel"
+                  models={proposed.length ? [{ label: 'Approved now', spec: now }, { label: 'If all are approved', spec: next }] : [{ label: 'Approved now', spec: now }]}
+                  labels={labels}
+                  filename={`${comparison.projectName.toLowerCase().replaceAll(' ', '-')}-proposed-v${comparison.toVersion}`}
+                  description={`3D illustration. ${proposed.map((c) => `${c.field}: ${c.oldValue ?? 'none'} becomes ${c.newValue ?? 'removed'}`).join('. ') || 'The approved design'}.`}
+                />
+                <p className="muted small">
+                  Illustration only. The facade, clubhouse size and apartment widths follow the brief; storeys, layout and planting do not.
+                  {next.previousClubhouseSqm ? ' The red line marks the clubhouse length approved now.' : ''}
+                </p>
+              </div>
+              <div className="review-changes">
+                <Progress changes={changes} />
+                {changes.map((change) => (
+                  <FocusOnScroll key={change.id} id={`change-${change.id}`} part={partFor(change.fieldKey)}>
+                    <ChangeCard change={change} approvedValue={approved.find((f) => f.key === change.fieldKey)?.value ?? null}>
+                      {change.status !== 'pending' || status !== 'ready' ? null
+                        : reviewer ? <DecisionForm changeId={change.id} canApprove={change.evidenceVerified} commentAlways={org.commentRequired === 'always'} />
+                          : <p className="muted">A reviewer decides on this change.</p>}
+                    </ChangeCard>
+                  </FocusOnScroll>
+                ))}
+              </div>
+            </div>
+          </StageProvider>
+          <DepartmentPlan changes={changes} provider={comparison.provider} />
+          {canRerun ? <RunComparison comparisonId={comparison.id} label="Run the comparison again" quiet /> : null}
+        </>
+      ) : null}
     </>
   );
 }
 
 function ChangeCard({ change: c, approvedValue, children }: { change: Change; approvedValue: string | null; children: React.ReactNode }) {
   const moved = c.status === 'pending' && !sameValue(approvedValue, c.oldValue);
+  const delta = describeDelta(c.oldValue, c.newValue);
+  const decided = c.status === 'approved' || c.status === 'rejected';
   return (
-    <article className="sheet pad stack" style={{ gap: '1.25rem' }}>
-      <div className="stack" style={{ gap: '0.375rem' }}>
-        <div className="row between"><h2>{c.field}</h2><ChangeStatus status={c.status} /></div>
-        <Values from={c.oldValue} to={c.newValue} />
-        {moved ? <p className="notice">The approved value is now {approvedValue ? `“${approvedValue}”` : 'empty'}, which differs from version {c.fromVersion}.</p> : null}
-      </div>
+    <article className="sheet change">
+      <header>
+        <div>
+          <h2>{c.field}</h2>
+          <Values from={c.oldValue} to={c.newValue} note={delta?.text} />
+        </div>
+        <ChangeVisual fieldKey={c.fieldKey} from={c.oldValue} to={c.newValue} delta={delta} />
+      </header>
+      {decided ? (
+        <div className={`stamp ${c.status}`}>
+          <strong>{c.status === 'approved' ? 'Approved' : 'Rejected'}</strong>
+          <span>{c.reviewer}, {when(c.decidedAt!)}</span>
+        </div>
+      ) : c.status === 'superseded' ? <ChangeStatus status={c.status} /> : null}
+      {c.comment ? <p>“{c.comment}”</p> : null}
+      {c.status === 'approved' && c.impacts.length ? <p>Alerts sent to {listNames(names([c]))}.</p> : null}
+      {moved ? <p className="notice">The approved value is now {approvedValue ? `“${approvedValue}”` : 'empty'}, which differs from version {c.fromVersion}.</p> : null}
       {c.evidenceProblem ? <p className="notice bad">{c.evidenceProblem} The AI may have made this up, so it cannot be approved.</p> : null}
       <div className="quotes">
         <Quote title={`Version ${c.fromVersion} says`} quote={c.oldEvidence} value={c.oldValue} />
         <Quote title={`Version ${c.toVersion} says`} quote={c.newEvidence} value={c.newValue} />
       </div>
-      <div className="stack" style={{ gap: '0.5rem' }}><h3>Affected departments</h3><Impacts impacts={c.impacts} provider={c.provider} /></div>
-      {c.reviewer ? <p>{c.status === 'approved' ? 'Approved' : 'Rejected'} by {c.reviewer}, {when(c.decidedAt!)}{c.comment ? `: “${c.comment}”` : '.'}</p> : null}
+      <Impacts impacts={c.impacts} provider={c.provider} />
       {children}
     </article>
   );

@@ -1,7 +1,7 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { useState, useTransition, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, useTransition, type FormEvent, type ReactNode } from 'react';
 
 /** Posts to the API, refreshes the page's server data on success, and keeps a readable error on failure. */
 function useAction() {
@@ -59,18 +59,25 @@ export function SignOut() {
 
 export function UploadForm({ projectId, first }: { projectId: string; first: boolean }) {
   const { send, error, busy } = useAction();
+  const [file, setFile] = useState<string | null>(null);
+  const [over, setOver] = useState(false);
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const form = event.currentTarget;
-    if (await send(`/api/projects/${projectId}/versions`, new FormData(form))) form.reset();
+    if (await send(`/api/projects/${projectId}/versions`, new FormData(form))) {
+      form.reset();
+      setFile(null);
+    }
   };
   return (
-    <form className="sheet pad stack" onSubmit={submit}>
+    <form className="upload stack" onSubmit={submit}>
       <h2>{first ? 'Upload the first brief' : 'Upload a revised brief'}</h2>
-      <div className="field">
-        <label htmlFor="file">Brief file</label>
-        <input id="file" name="file" type="file" accept=".txt,.pdf,text/plain,application/pdf" required aria-describedby="file-help" />
+      {/* The file input covers the whole area, so clicking, dropping and the keyboard all work without extra code. */}
+      <div className={`drop${over ? ' over' : ''}${file ? ' ready' : ''}`} onDragEnter={() => setOver(true)} onDragLeave={() => setOver(false)} onDrop={() => setOver(false)}>
+        <svg viewBox="0 0 48 48" aria-hidden="true"><path className="page" d="M12 6h16l8 8v28H12Z" /><path className="page" d="M28 6v8h8" /><path className="arrow" d="M24 35V22m-6 6 6-6 6 6" /></svg>
+        <label htmlFor="file">{file ?? 'Drop a file here or choose one'}</label>
         <p id="file-help" className="muted small">TXT or text-based PDF, up to 2 MB.{first ? ' This becomes the baseline for later changes.' : ''}</p>
+        <input id="file" name="file" type="file" accept=".txt,.pdf,text/plain,application/pdf" required aria-describedby="file-help" onChange={(e) => setFile(e.target.files?.[0]?.name ?? null)} />
       </div>
       <Problem>{error}</Problem>
       <button disabled={busy}>{busy ? 'Uploading…' : 'Upload'}</button>
@@ -80,10 +87,20 @@ export function UploadForm({ projectId, first }: { projectId: string; first: boo
 
 export function RunComparison({ comparisonId, label, quiet, then }: { comparisonId: string; label: string; quiet?: boolean; then?: string }) {
   const { send, error, busy } = useAction();
+  const dialog = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    if (busy) dialog.current?.showModal();
+    else dialog.current?.close();
+  }, [busy]);
   return (
     <div className="stack">
-      <div><button className={quiet ? 'plain' : undefined} disabled={busy} onClick={() => void send(`/api/comparisons/${comparisonId}/run`, {}, then)}>{busy ? 'Comparing…' : label}</button></div>
+      <div><button className={quiet ? 'plain' : undefined} disabled={busy} onClick={() => void send(`/api/comparisons/${comparisonId}/run`, {}, then)}>{label}</button></div>
       <Problem>{error}</Problem>
+      <dialog ref={dialog} className="comparing" aria-label="Comparing versions">
+        <div className="papers" aria-hidden="true">{[0, 1].map((n) => <span key={n}>{[0, 1, 2, 3, 4, 5].map((l) => <i key={l} />)}</span>)}</div>
+        <p role="status"><strong>Comparing the two versions</strong></p>
+        <p className="muted">This usually takes a few seconds. Your upload is already saved.</p>
+      </dialog>
     </div>
   );
 }
@@ -111,4 +128,8 @@ export function DecisionForm({ changeId, canApprove, commentAlways }: { changeId
 export function MarkRead({ alertId }: { alertId: string }) {
   const { send, busy, error } = useAction();
   return <>{error ? <span className="status bad">{error}</span> : null}<button className="link small" disabled={busy} onClick={() => void send(`/api/alerts/${alertId}/read`, {})}>Mark as read</button></>;
+}
+
+export function PrintReport() {
+  return <button type="button" className="plain" onClick={() => window.print()}>Print report</button>;
 }
