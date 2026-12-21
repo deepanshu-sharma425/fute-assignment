@@ -134,11 +134,19 @@ The viewer builds each project from its approved values. On the review page a di
 
 | From the brief | Not from the brief |
 | --- | --- |
-| Facade material, clubhouse area, apartment widths from the BHK mix | Number of apartment storeys, site layout, sales gallery size, planting |
+| Facade material, clubhouse area, apartment widths from the BHK mix | Site layout, sales gallery size, planting |
+| If stated: `Residential storeys`, `Swimming pool` (length in metres), `Clubhouse roof` (timber, planted or solar) | Storeys, pool and roof when the brief leaves them out |
 
 The clubhouse is drawn to scale. Its floors always add up to the stated area: one floor up to 450 sqm, two up to 1,700, three up to 3,200, then four. The building gets longer as the area grows, the site grows to hold it, and the camera pulls back to fit.
 
-These are illustrations, not design documents. **Download** saves a GLB file, and ready-made ones for the three sample briefs are in [models/](models/).
+To help a reviewer study a change closely, the review page adds:
+
+- **Differences**, on by default: everything that stays the same turns grey. Each part that changes keeps its colour and gets a frame at its proposed size, with a black or white frame at the approved size and the new length and height beside it.
+- **The two designs, measured**: a table of both designs with the change in each figure. Our own code calculates it ([lib/model/measure.ts](lib/model/measure.ts)), not the AI. Every row says whether the figure comes from the brief or only from the model, and defaults are marked with a star.
+
+`alpha-project-a-v3.txt` and `beta-project-b-v2.txt` are extra fictional briefs, written for this project, that change every part at once.
+
+These are illustrations, not design documents. **Download** saves a GLB file, and ready-made ones for the sample briefs are in [models/](models/).
 
 ## Interface
 

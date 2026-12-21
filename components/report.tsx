@@ -1,5 +1,6 @@
 import { Certainty } from '@/components/changes.tsx';
 import type { ProviderName } from '@/lib/ai/types.ts';
+import { written, type Measure } from '@/lib/model/measure.ts';
 import type { Change } from '@/lib/services/changes.ts';
 
 const list = new Intl.ListFormat('en-GB');
@@ -18,6 +19,57 @@ export function ReportSummary({ changes }: { changes: Change[] }) {
       <div><dt>Affects</dt><dd>{count(departments.length, 'department')}</dd><dd>{departments.join(', ') || 'None listed'}</dd></div>
       <div><dt>Evidence</dt><dd>{doubtful ? `${doubtful} not proven` : 'All found'}</dd><dd>{doubtful ? 'Unproven changes cannot be approved' : `${count(quotes, 'quote')} matched to the stored files`}</dd></div>
     </dl>
+  );
+}
+
+/** How far a measurement moved, in words short enough for a table. */
+export function movement({ before, after, unit }: Pick<Measure, 'before' | 'after' | 'unit'>): string {
+  if (before === after) return 'Same';
+  if (before === null) return 'Added';
+  if (after === null) return 'Removed';
+  if (typeof before !== 'number' || typeof after !== 'number') return 'Changed';
+  const change = after - before;
+  const sign = change > 0 ? '+' : '−';
+  const share = before ? ` (${sign}${Math.abs(((after - before) / before) * 100).toLocaleString('en-GB', { maximumFractionDigits: 1 })}%)` : '';
+  return `${sign}${written(Math.abs(change), unit)}${share}`;
+}
+
+/** Both designs measured side by side. The figures come from our own code, not from the AI. */
+export function ModelAnalysis({ measures }: { measures: Measure[] }) {
+  const assumed = measures.some((m) => m.assumed.before || m.assumed.after);
+  const star = <abbr title="Not in the brief">*</abbr>;
+  return (
+    <section className="stack analysis">
+      <h2>The two designs, measured</h2>
+      <div className="scroll">
+        <table>
+          <thead><tr><th scope="col">Measurement</th><th scope="col">Approved now</th><th scope="col">If all are approved</th><th scope="col">Difference</th></tr></thead>
+          <tbody>
+            {measures.map((m) => {
+              const largest = typeof m.before === 'number' && typeof m.after === 'number' ? Math.max(m.before, m.after) : 0;
+              const cell = (side: 'before' | 'after') => (
+                <td className={side}>
+                  {written(m[side], m.unit)}{m.assumed[side] ? star : null}
+                  {largest ? <i style={{ width: `${(Number(m[side]) / largest) * 100}%` }} aria-hidden="true" /> : null}
+                </td>
+              );
+              return (
+                <tr key={m.name} className={m.before === m.after ? 'same' : undefined}>
+                  <th scope="row">{m.name}<span>{m.source === 'model' ? 'From the model' : m.assumed.before && m.assumed.after ? 'Not in the brief' : 'From the brief'}</span></th>
+                  {cell('before')}
+                  {cell('after')}
+                  <td>{movement(m)}{m.before !== m.after && (m.assumed.before || m.assumed.after) ? star : null}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+      <p className="muted small">
+        Calculated by the app, not by AI. Figures marked “From the model” follow from how the illustration is drawn, so do not use them as design dimensions.
+        {assumed ? ' * The brief does not say, so the model uses a default.' : ''}
+      </p>
+    </section>
   );
 }
 

@@ -8,9 +8,10 @@ export interface Effects {
   time: { value: number }; // seconds, for wind and water
   explode: { value: number }; // 0 closed, 1 opened up
   night: { value: number }; // 0 day, 1 dusk
+  mark: { value: number }; // 1 turns everything grey except the parts that change
 }
 
-export const createEffects = (): Effects => ({ time: { value: 0 }, explode: { value: 0 }, night: { value: 0 } });
+export const createEffects = (): Effects => ({ time: { value: 0 }, explode: { value: 0 }, night: { value: 0 }, mark: { value: 0 } });
 
 /** A build clock past every shape's arrival: the finished model. */
 export const BUILT = 3.8;
@@ -42,19 +43,25 @@ float left = pow(1.0 - arrive, 3.0);
 transformed = aPivot + (transformed - aPivot) * (1.0 - left) + aFrom * left + aExplode * uExplode;
 transformed.x += aTiming.y * sin(uTime * 1.4 + aPivot.x * 0.35 + aPivot.z * 0.2) * 0.02 * position.y;`;
 
+const greyed = /* glsl */ `
+#include <color_fragment>
+float aside = uMark * (1.0 - uChanged);
+float tone = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11));
+diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.34 + 0.4 * tone), aside);`;
+
 // At dusk each window has its own moment to light up, so they come on one by one.
 const windows = /* glsl */ `
 #include <emissivemap_fragment>
 vec3 cell = floor(vec3(vPlace.x / 1.7, vPlace.y / 3.3, vPlace.z / 1.7));
 float chance = fract(sin(dot(cell, vec3(12.9898, 78.233, 37.719))) * 43758.5453);
 float lit = smoothstep(chance, chance + 0.12, uNight * 0.78) * step(0.5, vWall);
-totalEmissiveRadiance += mix(vec3(1.0, 0.62, 0.28), vec3(1.0, 0.8, 0.52), fract(chance * 7.0)) * lit * (0.55 + 0.5 * fract(chance * 13.0));`;
+totalEmissiveRadiance += mix(vec3(1.0, 0.62, 0.28), vec3(1.0, 0.8, 0.52), fract(chance * 7.0)) * lit * (0.55 + 0.5 * fract(chance * 13.0)) * (1.0 - 0.85 * aside);`;
 
 const ripples = /* glsl */ `
 #include <normal_fragment_maps>
 normal = normalize(normal + vec3(sin(vPlace.x * 2.6 + uTime * 1.7), 0.0, cos(vPlace.z * 3.1 + uTime * 1.3)) * 0.05);`;
 
-export function addEffects(mesh: THREE.Mesh, surface: Surface, effects: Effects, build: { value: number }) {
+export function addEffects(mesh: THREE.Mesh, surface: Surface, effects: Effects, build: { value: number }, changed: { value: number }) {
   const motion = { uBuild: build, uExplode: effects.explode, uTime: effects.time };
   const moving = (shader: { uniforms: Record<string, THREE.IUniform>; vertexShader: string }) => {
     Object.assign(shader.uniforms, motion);
@@ -63,13 +70,14 @@ export function addEffects(mesh: THREE.Mesh, surface: Surface, effects: Effects,
   const material = mesh.material as THREE.MeshStandardMaterial;
   material.onBeforeCompile = (shader) => {
     moving(shader);
-    shader.uniforms.uNight = effects.night;
-    shader.fragmentShader = `uniform float uNight; uniform float uTime; varying vec3 vPlace; varying float vWall;\n${shader.fragmentShader}`;
+    Object.assign(shader.uniforms, { uNight: effects.night, uMark: effects.mark, uChanged: changed });
+    shader.fragmentShader = `uniform float uNight; uniform float uTime; uniform float uMark; uniform float uChanged; varying vec3 vPlace; varying float vWall;\n${shader.fragmentShader}`
+      .replace('#include <color_fragment>', greyed);
     if (surface === 'glass') shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>', windows);
     if (surface === 'water') {
       shader.fragmentShader = shader.fragmentShader
         .replace('#include <normal_fragment_maps>', ripples)
-        .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vec3(0.05, 0.42, 0.5) * uNight;');
+        .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vec3(0.05, 0.42, 0.5) * uNight * (1.0 - aside);');
     }
   };
   material.customProgramCacheKey = () => `pcd-${surface}`;

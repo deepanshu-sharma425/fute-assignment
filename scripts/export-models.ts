@@ -20,7 +20,9 @@ globalThis.FileReader ??= class {
 const models: [string, string, Pick<ModelSpec, 'form' | 'trees'>][] = [
   ['alpha-project-a-v1', 'cedar-heights-v1', { form: 'towers', trees: 'conifer' }],
   ['alpha-project-a-v2', 'cedar-heights-v2', { form: 'towers', trees: 'conifer' }],
+  ['alpha-project-a-v3', 'cedar-heights-v3', { form: 'towers', trees: 'conifer' }],
   ['beta-project-b-v1', 'maple-court-v1', { form: 'court', trees: 'broadleaf' }],
+  ['beta-project-b-v2', 'maple-court-v2', { form: 'court', trees: 'broadleaf' }],
 ];
 for (const [brief, name, layout] of models) {
   const facts = parseFacts(readFileSync(`samples/${brief}.txt`, 'utf8'));

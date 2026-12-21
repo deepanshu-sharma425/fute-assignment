@@ -3,11 +3,12 @@ import Link from 'next/link';
 import { DecisionForm, PrintReport, RunComparison } from '@/components/actions.tsx';
 import { ChangeVisual } from '@/components/change-visual.tsx';
 import { ChangeStatus, Impacts, Quote, Values } from '@/components/changes.tsx';
-import { DepartmentPlan, listNames, names, Progress, ReportSummary } from '@/components/report.tsx';
+import { DepartmentPlan, listNames, ModelAnalysis, names, Progress, ReportSummary } from '@/components/report.tsx';
 import { FocusOnScroll, ModelStage, StageProvider, type StageLabel } from '@/components/stage.tsx';
 import { sameValue } from '@/lib/brief.ts';
 import { describeDelta } from '@/lib/delta.ts';
 import { partFor } from '@/lib/model/build.ts';
+import { compareModels, sizeLabels } from '@/lib/model/measure.ts';
 import { applyChanges, modelSpec } from '@/lib/model/spec.ts';
 import { currentUser, load, when } from '@/lib/page.ts';
 import { can } from '@/lib/permissions.ts';
@@ -30,6 +31,8 @@ export default async function ComparisonPage({ params }: PageProps<'/review/[id]
     now: approved.find((f) => f.key === c.fieldKey)?.value ?? 'Not set',
     next: c.status === 'pending' ? c.newValue ?? 'Removed' : c.newValue ?? undefined,
   }));
+  const measures = compareModels(now, next);
+  const changed = [...new Set(proposed.map((c) => partFor(c.fieldKey)))].filter((part) => part !== 'Overview');
   const reviewer = can(user, 'decideChange');
   const canRerun = status === 'ready' && changes.every((c) => c.status === 'pending');
 
@@ -65,12 +68,14 @@ export default async function ComparisonPage({ params }: PageProps<'/review/[id]
                   variant="panel"
                   models={proposed.length ? [{ label: 'Approved now', spec: now }, { label: 'If all are approved', spec: next }] : [{ label: 'Approved now', spec: now }]}
                   labels={labels}
+                  changed={changed}
+                  sizes={sizeLabels(measures)}
                   filename={`${comparison.projectName.toLowerCase().replaceAll(' ', '-')}-proposed-v${comparison.toVersion}`}
                   description={`3D illustration. ${proposed.map((c) => `${c.field}: ${c.oldValue ?? 'none'} becomes ${c.newValue ?? 'removed'}`).join('. ') || 'The approved design'}.`}
                 />
                 <p className="muted small">
-                  Illustration only. The facade, clubhouse size and apartment widths follow the brief; storeys, layout and planting do not.
-                  {next.previousClubhouseSqm ? ' The red line marks the clubhouse length approved now.' : ''}
+                  Illustration only: layout, planting and anything the brief leaves out are our own.
+                  {proposed.length ? ' “Differences” greys out what stays the same. Coloured frames show the proposed size, and black or white frames the size approved now.' : ''}
                 </p>
               </div>
               <div className="review-changes">
@@ -87,6 +92,7 @@ export default async function ComparisonPage({ params }: PageProps<'/review/[id]
               </div>
             </div>
           </StageProvider>
+          {proposed.length ? <ModelAnalysis measures={measures} /> : null}
           <DepartmentPlan changes={changes} provider={comparison.provider} />
           {canRerun ? <RunComparison comparisonId={comparison.id} label="Run the comparison again" quiet /> : null}
         </>

@@ -30,10 +30,20 @@ const CLUB_DEPTH = 20;
 /** Turns the brief's area into a building: more area adds length, then another floor. */
 export function clubhousePlan(sqm: number | null | undefined) {
   if (!sqm) return null;
+  sqm = Math.min(sqm, 6000);
   const floors = sqm <= 450 ? 1 : sqm <= 1700 ? 2 : sqm <= 3200 ? 3 : 4;
   return { floors, depth: CLUB_DEPTH, width: Math.max(sqm / floors / CLUB_DEPTH, 5), sqmPerFloor: sqm / floors };
 }
 type Club = ReturnType<typeof clubhousePlan>;
+export const CLUB_FLOOR = 4;
+
+/** The storeys and pool that are drawn: from the brief where it says, otherwise what suits the layout. */
+export function massing({ form, storeys, poolLength }: Pick<ModelSpec, 'form' | 'storeys' | 'poolLength'>) {
+  const between = (n: number, min: number, max: number) => Math.min(Math.max(n, min), max);
+  const tall = between(storeys ?? (form === 'towers' ? 14 : 6), 2, 30);
+  const pool = poolLength ?? (form === 'towers' ? 22 : 0);
+  return { storeys: tall, lower: Math.max(tall - (form === 'towers' ? 4 : 1), 1), height: tall * FLOOR, pool: pool && between(pool, 4, 50) };
+}
 
 const WHITE = '#F1EFEA';
 const DARK = '#33393F';
@@ -111,13 +121,14 @@ class Part {
     const group = new THREE.Group();
     group.name = name;
     const build = { value: BUILT };
-    group.userData.build = build;
+    const changed = { value: 1 };
+    Object.assign(group.userData, { build, changed });
     for (const [surface, shapes] of this.shapes) {
       const mesh = new THREE.Mesh(mergeGeometries(shapes), createMaterial(surface));
       mesh.name = `${name} ${surface}`;
       mesh.castShadow = surface !== 'rail' && surface !== 'water';
       mesh.receiveShadow = true;
-      if (effects) addEffects(mesh, surface, effects, build);
+      if (effects) addEffects(mesh, surface, effects, build, changed);
       group.add(mesh);
     }
     return group;
@@ -193,9 +204,10 @@ const total = (list: number[]) => list.reduce((a, b) => a + b, 0);
 function residences(part: Part, spec: ModelSpec, widths: number[], depth: number, floors: number) {
   const width = total(widths);
   const accent = spec.facade.colors[0]!;
+  const pace = Math.min(0.09, 1.6 / floors); // a taller block must still be finished on time
   for (let f = 0; f < floors; f++) {
     const y = f * FLOOR;
-    const order = 0.5 + f * 0.09;
+    const order = 0.5 + f * pace;
     const explode: Vec = [0, (f + 1) * 1.7, 0];
     part.move({ order, from: [0, 9, 0], explode });
     part.box(width + 0.5, 0.35, depth + 0.5, WHITE, 0, y, 0);
@@ -221,7 +233,7 @@ function residences(part: Part, spec: ModelSpec, widths: number[], depth: number
     }
   }
   const top = floors * FLOOR;
-  part.move({ order: 0.7 + floors * 0.09, from: [0, 14, 0], explode: [0, (floors + 1) * 1.7, 0] });
+  part.move({ order: 0.7 + floors * pace, from: [0, 14, 0], explode: [0, (floors + 1) * 1.7, 0] });
   part.box(width + 0.5, 0.9, depth + 0.5, WHITE, 0, top, 0);
   part.box(width * 0.35, 2.4, depth * 0.45, '#D9D6CF', 0, top + 0.9, 0);
 }
@@ -245,7 +257,7 @@ function entrance(part: Part, spec: ModelSpec, width: number, depth: number, hei
 }
 
 function clubhouse(part: Part, spec: ModelSpec, { width, floors }: NonNullable<Club>) {
-  const h = 4;
+  const h = CLUB_FLOOR;
   for (let level = 0; level < floors; level++) {
     const explode: Vec = [0, level * 5, 0];
     part.move({ order: 1 + level * 0.2, from: [0, 7, 0], explode });
@@ -257,9 +269,43 @@ function clubhouse(part: Part, spec: ModelSpec, { width, floors }: NonNullable<C
       part.box(0.22, h - 0.4, 0.22, WHITE, -width / 2 + (i * width) / posts, level * h, (z * CLUB_DEPTH) / 2);
     }
   }
-  part.move({ order: 2, from: [0, 14, 0], explode: [0, floors * 5 + 2, 0] });
-  part.box(width + 3, 0.35, CLUB_DEPTH + 4, '#C9A877', 0, floors * h, 0); // timber roof
+  const lift: Vec = [0, floors * 5 + 2, 0];
+  part.move({ order: 2, from: [0, 14, 0], explode: lift });
+  part.box(width + 3, 0.35, CLUB_DEPTH + 4, (spec.roof ?? 'timber') === 'timber' ? '#C9A877' : WHITE, 0, floors * h, 0);
+  if (spec.roof && spec.roof !== 'timber') roofCover(part, spec.roof, width, floors * h + 0.35, lift);
   part.at(-width / 2 + 2, 0, CLUB_DEPTH / 2 + 0.1, 0, () => clad(part, spec, 4, floors * h, [], 1.6));
+}
+
+/** Planting or solar panels, laid out over the whole clubhouse roof. */
+function roofCover(part: Part, kind: 'planted' | 'solar', width: number, y: number, explode: Vec) {
+  const random = seeded(5);
+  if (kind === 'planted') {
+    part.move({ order: 2.2, from: [0, 8, 0], explode });
+    part.box(width + 1.8, 0.35, CLUB_DEPTH + 2.8, '#6F8A4F', 0, y, 0);
+  }
+  const step = kind === 'solar' ? 2.4 : 3;
+  const columns = Math.max(1, Math.floor(width / step));
+  for (let i = 0; i < columns; i++) for (let z = -8; z <= 8; z += 3.2) {
+    const x = (i - (columns - 1) / 2) * step;
+    part.move({ order: 2.3 + (i / columns) * 0.6, from: [0, 7, 0], explode });
+    if (kind === 'solar') {
+      part.add(new THREE.BoxGeometry(2.1, 0.1, 2.3).rotateX(0.35), '#1E3550', x, y + 0.6, z, 'glass');
+      part.box(2.1, 0.7, 0.1, '#9AA0A5', x, y, z - 0.9);
+    } else {
+      const r = 0.6 + random() * 0.6;
+      part.add(new THREE.SphereGeometry(r, 8, 6), ['#58763F', '#7B9757', '#8AA35F'][Math.floor(random() * 3)]!, x + random() - 0.5, y + 0.4, z + random() - 0.5);
+    }
+  }
+}
+
+/** `left` is the end nearest the entrance, so a longer pool grows away from it. */
+function pool(place: Place, length: number, left: number, z: number) {
+  if (!length) return;
+  place('Pool', left + length / 2, 0, z, 0, (part) => {
+    part.move({ from: [0, -4, 0] });
+    part.box(length + 4, 0.12, 8, PAVING, 0, -0.05, 0);
+    part.box(length, 0.1, 5, '#6FA6B5', 0, 0, 0, 'water');
+  });
 }
 
 /** The pavilion where buyers are received. */
@@ -295,8 +341,8 @@ function person(part: Part, x: number, z: number) {
   part.add(new THREE.SphereGeometry(0.19, 8, 6), DARK, x, 1.6, z);
 }
 
-/** The site reaches past the clubhouse, in steps, so a small change in area does not move its edge. */
-const siteEdge = (clubLeft: number, club: Club) => Math.max(62, Math.ceil((clubLeft + (club?.width ?? 0) + 6) / 12) * 12);
+/** The site reaches past the clubhouse and pool, in steps, so a small change does not move its edge. */
+const siteEdge = (clubLeft: number, club: Club, poolEnd: number) => Math.max(62, Math.ceil((Math.max(clubLeft + (club?.width ?? 0), poolEnd) + 6) / 12) * 12);
 
 const BASE = '#E4E1DA';
 const LAWN = '#B9C2A5';
@@ -329,13 +375,15 @@ function towers(place: Place, spec: ModelSpec, club: Club) {
   const left = -48;
   const centre = left + podium / 2;
   const clubLeft = left + podium + 9;
-  const edge = siteEdge(clubLeft, club);
+  const size = massing(spec);
+  const edge = siteEdge(clubLeft, club, clubLeft + 5 + size.pool);
 
   place('Entrance', centre, 0, 2, 0, (p) => entrance(p, spec, podium, 20, 8));
-  place('Tower A', left + 2 + total(a) / 2, 8.5, -0.5, 0, (p) => residences(p, spec, a, 14, 14));
-  place('Tower B', left + podium - 2 - total(b) / 2, 8.5, -0.5, 0, (p) => residences(p, spec, b, 14, 10));
+  place('Tower A', left + 2 + total(a) / 2, 8.5, -0.5, 0, (p) => residences(p, spec, a, 14, size.storeys));
+  place('Tower B', left + podium - 2 - total(b) / 2, 8.5, -0.5, 0, (p) => residences(p, spec, b, 14, size.lower));
   if (club) place('Clubhouse', clubLeft + club.width / 2, 0, -2, 0, (p) => clubhouse(p, spec, club));
   place('Sales gallery', left + 9, 0, 29, 0, salesGallery);
+  pool(place, size.pool, clubLeft + 5, 25);
   previousFootprint(place, spec, clubLeft, -2);
 
   place('Site', 0, 0, 0, 0, (p) => {
@@ -343,8 +391,6 @@ function towers(place: Place, spec: ModelSpec, club: Club) {
     ground(p, -55, edge);
     p.box(9, 0.08, 28, PAVING, centre, -0.04, 26);
     p.box(podium + 6, 0.08, 5, PAVING, centre, -0.04, 15);
-    p.box(26, 0.12, 8, PAVING, clubLeft + 16, -0.05, 25);
-    p.box(22, 0.1, 5, '#6FA6B5', clubLeft + 16, 0, 25, 'water');
     for (let x = -50; x <= edge - 4; x += 6.5) tree(p, spec.trees, x + random() * 2, -31 - random() * 6, random);
     for (const x of [-34, -27, 4, 11, 17]) tree(p, spec.trees, x, 27 + random() * 9, random);
     for (let x = 22; x <= edge - 3; x += 9.5) tree(p, spec.trees, x, 34 + random() * 3, random);
@@ -359,20 +405,22 @@ function court(place: Place, spec: ModelSpec, club: Club) {
   const wingX = width / 2 - 7;
   const centre = -14;
   const clubLeft = centre + width / 2 + 9;
-  const edge = siteEdge(clubLeft, club);
+  const size = massing(spec);
+  const edge = siteEdge(clubLeft, club, clubLeft + 2 + size.pool);
   const wingZ = -10 + total(wing) / 2;
   const front = wingZ + total(wing) / 2;
 
   place('Entrance', centre, 0, front - 5, 0, (p) => entrance(p, spec, width - 28.5, 9, 7));
-  place('North range', centre, 0, -17, 0, (p) => residences(p, spec, back, 14, 6));
+  place('North range', centre, 0, -17, 0, (p) => residences(p, spec, back, 14, size.storeys));
   for (const side of [-1, 1]) {
-    place(side < 0 ? 'West wing' : 'East wing', centre + side * wingX, 0, wingZ + 0.3, Math.PI / 2, (p) => residences(p, spec, wing, 14, 5));
+    place(side < 0 ? 'West wing' : 'East wing', centre + side * wingX, 0, wingZ + 0.3, Math.PI / 2, (p) => residences(p, spec, wing, 14, size.lower));
     place(side < 0 ? 'West gable' : 'East gable', centre + side * wingX, 0, front + 0.75, 0, (p) =>
-      clad(p, spec, 14, 5 * FLOOR + 0.9, [0, 1, 2, 3, 4].map((f) => ({ x: 0, y: f * FLOOR + 1, w: 2.4, h: 1.7 }))),
+      clad(p, spec, 14, size.lower * FLOOR + 0.9, Array.from({ length: size.lower }, (_, f) => ({ x: 0, y: f * FLOOR + 1, w: 2.4, h: 1.7 }))),
     );
   }
   if (club) place('Clubhouse', clubLeft + club.width / 2, 0, -6, 0, (p) => clubhouse(p, spec, club));
   place('Sales gallery', clubLeft + 9, 0, 25, 0, salesGallery);
+  pool(place, size.pool, clubLeft + 2, 13);
   previousFootprint(place, spec, clubLeft, -6);
 
   place('Site', 0, 0, 0, 0, (p) => {
@@ -387,35 +435,62 @@ function court(place: Place, spec: ModelSpec, club: Club) {
   });
 }
 
-export const parts = ['Overview', 'Entrance', 'Clubhouse', 'Residences', 'Sales gallery'] as const;
+export const parts = ['Overview', 'Entrance', 'Clubhouse', 'Residences', 'Pool', 'Sales gallery'] as const;
 export type PartName = (typeof parts)[number];
+
+/** The pieces of the model that make up a part. The first one listed carries its measurements. */
+export const pieces: Record<PartName, readonly string[]> = {
+  Overview: [],
+  Entrance: ['Entrance', 'West gable', 'East gable'],
+  Clubhouse: ['Clubhouse'],
+  Residences: ['Tower A', 'North range', 'Tower B', 'West wing', 'East wing'],
+  Pool: ['Pool'],
+  'Sales gallery': ['Sales gallery'],
+};
+
+/** The parts that are drawn differently for two briefs. */
+export function changedParts(a: ModelSpec, b: ModelSpec): PartName[] {
+  const differ = (...fields: (keyof ModelSpec)[]) => fields.some((f) => JSON.stringify(a[f]) !== JSON.stringify(b[f]));
+  const list: [PartName, boolean][] = [
+    ['Entrance', differ('facade')],
+    ['Clubhouse', differ('clubhouseSqm', 'roof')],
+    ['Residences', differ('apartments', 'storeys')],
+    ['Pool', differ('poolLength')],
+  ];
+  return list.filter(([, changed]) => changed).map(([part]) => part);
+}
 
 /** The part of the model a brief field describes, so the camera can go there. */
 export function partFor(fieldKey: string): PartName {
   if (/facade|entrance/.test(fieldKey)) return 'Entrance';
   if (/clubhouse/.test(fieldKey)) return 'Clubhouse';
-  if (/apartment|bhk/.test(fieldKey)) return 'Residences';
+  if (/pool/.test(fieldKey)) return 'Pool';
+  if (/apartment|bhk|storeys/.test(fieldKey)) return 'Residences';
   if (/gallery/.test(fieldKey)) return 'Sales gallery';
   return 'Overview';
 }
 
-/** For each part: the direction to look from, how much of the picture it fills, what must fit, and where a label is pinned. */
-export function viewpoints(model: THREE.Group) {
-  const frame = (objects: (THREE.Object3D | undefined)[], from: Vec, fill: number, pinFront = false) => {
-    const boxes = objects.filter((o) => o !== undefined).map((o) => new THREE.Box3().setFromObject(o));
+/**
+ * For each part: the direction to look from, how much of the picture it fills, what must fit, and where a label is pinned.
+ * Given two models it leaves room for the larger of each part, so neither is cropped.
+ */
+export function viewpoints(...models: THREE.Group[]) {
+  const frame = (objects: THREE.Object3D[], from: Vec, fill: number, pinFront = false) => {
+    const boxes = objects.map((o) => new THREE.Box3().setFromObject(o));
     if (!boxes.length) return undefined;
     const all = boxes.reduce((sum, box) => sum.union(box), new THREE.Box3());
     const centre = all.getCenter(new THREE.Vector3());
     const corners = boxes.flatMap(({ min, max }) => [min.x, max.x].flatMap((x) => [min.y, max.y].flatMap((y) => [min.z, max.z].map((z) => new THREE.Vector3(x, y, z)))));
     return { from: new THREE.Vector3(...from).normalize(), fill, corners, centre, pin: new THREE.Vector3(centre.x, all.max.y + 1, pinFront ? all.max.z : centre.z) };
   };
-  const part = (name: string) => model.getObjectByName(name);
+  const part = (...names: string[]) => models.flatMap((model) => names.flatMap((name) => model.getObjectByName(name) ?? []));
   return {
-    Overview: frame(model.children, [0.44, 0.36, 0.84], 1),
-    Entrance: frame([part('Entrance')], [0.24, 0.16, 0.95], 1.35, true),
-    Clubhouse: frame([part('Clubhouse')], [0.42, 0.42, 0.8], 0.82),
-    Residences: frame([part('Tower A') ?? part('North range')], [0.5, 0.24, 0.84], 0.9),
-    'Sales gallery': frame([part('Sales gallery')], [0.34, 0.3, 0.88], 0.62),
+    Overview: frame(models.flatMap((model) => model.children), [0.44, 0.36, 0.84], 1),
+    Entrance: frame(part('Entrance'), [0.24, 0.16, 0.95], 1.35, true),
+    Clubhouse: frame(part('Clubhouse'), [0.42, 0.42, 0.8], 0.82),
+    Residences: frame(part('Tower A', 'North range'), [0.5, 0.24, 0.84], 0.9),
+    Pool: frame(part('Pool'), [0.4, 0.5, 0.77], 0.5),
+    'Sales gallery': frame(part('Sales gallery'), [0.34, 0.3, 0.88], 0.62),
   } satisfies Record<PartName, unknown>;
 }
 export type Viewpoint = NonNullable<ReturnType<typeof viewpoints>[PartName]>;

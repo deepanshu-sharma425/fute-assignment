@@ -146,8 +146,9 @@ input, textarea { font: inherit; width: 100%; padding: 0.625rem 0.75rem; border:
 .pin::after { content: ''; position: absolute; bottom: 0; left: -1px; width: 2px; height: var(--lift, 1.75rem); background: var(--surface); }
 .pin strong { color: var(--ink); font: 400 1.125rem/1.2 var(--serif); letter-spacing: -0.02em; text-transform: none; }
 .pin.on button, .pin button:hover:not(:disabled) { background: var(--accent); color: #ffffffe6; } .pin button:hover strong { color: #fff; } .pin.on strong { color: #fff; } .pin.on::after { background: var(--accent); }
+.pin button > span { display: grid; justify-items: start; } .pin button > span + span { margin-top: 0.375rem; }
 .pin .next { display: none; }
-.pin[data-side='next']:has(.next) .now { display: none; }
+.pin[data-side='next'] span:has(> .next) > .now { display: none; }
 .pin[data-side='next'] .next { display: inline; }
 
 .tag { position: absolute; top: 0.75rem; padding: 0.5rem 0.75rem; background: var(--surface); pointer-events: none; }
@@ -158,6 +159,11 @@ input, textarea { font: inherit; width: 100%; padding: 0.625rem 0.75rem; border:
 .divider:hover span, .divider:active span { scale: 1.15; }
 .divider:focus-visible { outline: none; } .divider:focus-visible span { outline: 3px solid #fff; outline-offset: 2px; }
 .rule { position: absolute; background: #fff; inset: 0 auto; left: calc(50% - 1px); width: 2px; } .rule.across { inset: auto 0; top: 50%; width: auto; height: 2px; }
+
+/* New lengths and heights, written on the frames around the parts that change */
+.size { position: absolute; top: 0; left: 0; pointer-events: none; }
+.size > span { position: absolute; translate: -50% -50%; display: flex; gap: 0.375rem; padding: 0.125rem 0.375rem; background: var(--accent); color: #fff; font: 700 0.75rem/1.4 var(--sans); white-space: nowrap; }
+.size del { font-weight: 400; opacity: 0.85; }
 
 /* ---------- Project page ---------- */
 .facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); background: var(--surface); padding-inline: var(--gutter); column-gap: 2rem; }
@@ -242,6 +248,20 @@ mark { color: inherit; padding: 0.05em 0.2em; background: linear-gradient(var(--
 .visual > .day:nth-child(2) { background: var(--accent); color: #fff; } .visual > .day:nth-child(2) span { color: #ffffffd0; }
 .visual.area { position: relative; width: 4.25rem; height: 4.25rem; } .visual.area span { position: absolute; left: 0; bottom: 0; }
 .visual.area .after { background: var(--accent); } .visual.area .before { border: 2px dashed #fff; background: #ffffff38; }
+.visual.bars { width: 3.75rem; height: 3.75rem; gap: 0.5rem; align-items: end; } .visual.bars.lying { flex-direction: column; align-items: start; justify-content: center; }
+.visual.bars span { width: 1.25rem; height: var(--to); background: var(--accent); } .visual.bars .before { height: var(--from); background: var(--edge); }
+.visual.bars.lying span { width: var(--to); height: 0.875rem; } .visual.bars.lying .before { width: var(--from); }
+
+.analysis .scroll { overflow-x: auto; }
+.analysis table { width: 100%; min-width: 38rem; border-collapse: collapse; }
+.analysis :is(th, td) { padding: 0.75rem 1.5rem 0.75rem 0; border-top: 1px solid var(--line); text-align: left; vertical-align: top; font-weight: 400; }
+.analysis thead th { border-top: 0; font-size: 0.75rem; color: var(--muted); }
+.analysis tbody th { width: 28%; font-weight: 700; } .analysis tbody th span { display: block; font-size: 0.75rem; font-weight: 400; color: var(--muted); }
+.analysis td { width: 24%; font: 1.1875rem/1.3 var(--serif); letter-spacing: -0.02em; font-variant-numeric: lining-nums tabular-nums; }
+.analysis td:last-child { font: 700 0.875rem/1.7 var(--sans); letter-spacing: 0; color: var(--link); }
+.analysis td i { display: block; height: 4px; margin-top: 0.5rem; background: var(--edge); } .analysis td.after i { background: var(--link); }
+.analysis .same :is(th, td, td:last-child) { color: var(--muted); font-weight: 400; } .analysis .same td.after i { background: var(--edge); }
+.analysis abbr { text-decoration: none; color: var(--muted); }
 
 .plan { display: grid; grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr)); gap: 2rem; }
 .plan > section { border-top: 1px solid var(--ink); padding-top: 1rem; } .plan h3 { color: var(--link); } .plan strong { font: 400 1.1875rem/1.3 var(--serif); letter-spacing: -0.02em; }

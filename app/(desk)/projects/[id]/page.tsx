@@ -5,7 +5,7 @@ import { Swatch } from '@/components/change-visual.tsx';
 import { Revision } from '@/components/changes.tsx';
 import { FocusButton, ModelStage, StageProvider } from '@/components/stage.tsx';
 import type { Fact } from '@/lib/brief.ts';
-import { clubhousePlan, partFor } from '@/lib/model/build.ts';
+import { clubhousePlan, massing, partFor } from '@/lib/model/build.ts';
 import { modelSpec, type ModelSpec } from '@/lib/model/spec.ts';
 import { currentUser, load, when } from '@/lib/page.ts';
 import { can } from '@/lib/permissions.ts';
@@ -76,6 +76,9 @@ function drawnAs({ key }: Fact, spec: ModelSpec): string {
   if (key === 'clubhouse_area' && plan) return `Drawn to scale: ${plan.floors} ${plan.floors === 1 ? 'floor' : 'floors'}, ${+plan.width.toFixed(1)} × ${plan.depth} m`;
   if (/facade/.test(key)) return spec.facade.known ? 'Shown on the entrance and piers' : 'No preset for this material, so shown in grey';
   if (/apartment_mix/.test(key) && spec.apartments.length) return 'Sets the width of each apartment';
+  if (/storeys/.test(key) && spec.storeys) return massing(spec).storeys === spec.storeys ? 'The tallest block. The others are lower' : `Drawn with ${massing(spec).storeys}, the most the model can show`;
+  if (/pool/.test(key) && spec.poolLength !== null) return spec.poolLength ? `Drawn ${massing(spec).pool} m long` : 'No pool is drawn';
+  if (/clubhouse_roof/.test(key)) return spec.roof ? 'Shown on the clubhouse' : 'No preset for this roof, so drawn in timber';
   if (/gallery/.test(key)) return 'The pavilion on the site';
   return 'Not shown in the model';
 }

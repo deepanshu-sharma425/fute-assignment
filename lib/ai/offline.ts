@@ -41,9 +41,9 @@ const quote = (text: string, label: string, value: string) => {
 type Impact = Summary['changes'][number]['impacts'][number];
 
 function impacts(label: string): Impact[] {
-  if (/facade|material|finish/i.test(label)) {
+  if (/facade|material|finish|roof/i.test(label)) {
     return [
-      { department: 'Marketing', impact: 'Renders and brochure images may show the old finish.', certainty: 'inferred', suggested_action: 'Update visuals that show the entrance.' },
+      { department: 'Marketing', impact: 'Renders and brochure images may show the old finish.', certainty: 'inferred', suggested_action: 'Update the visuals that show it.' },
       { department: 'Design', impact: 'Drawings and samples may need to match the new finish.', certainty: 'inferred', suggested_action: 'Check the material schedule.' },
     ];
   }
@@ -53,7 +53,7 @@ function impacts(label: string): Impact[] {
       { department: 'Marketing', impact: 'Launch material may carry the old date.', certainty: 'inferred', suggested_action: 'Correct the date in launch material.' },
     ];
   }
-  if (/area|mix|size/i.test(label)) {
+  if (/area|mix|size|storeys|pool/i.test(label)) {
     return [
       { department: 'Sales', impact: 'Fact sheets may quote the old figure.', certainty: 'inferred', suggested_action: 'Correct the figure in sales fact sheets.' },
       { department: 'Marketing', impact: 'Published figures might be out of date.', certainty: 'uncertain', suggested_action: 'Check whether this figure has been published.' },

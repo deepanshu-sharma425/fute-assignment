@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import { buildModel, viewpoints, type PartName, type Viewpoint } from './build.ts';
+import { buildModel, changedParts, pieces, viewpoints, type PartName, type Viewpoint } from './build.ts';
 import { BUILT, createEffects } from './effects.ts';
+import { frames, type Frames } from './frames.ts';
 import type { ModelSpec } from './spec.ts';
 
 export type Layout = 'single' | 'slide' | 'beside';
@@ -12,8 +13,11 @@ export interface StageOptions {
   onDrag: () => void;
   onLayout: (stacked: boolean) => void;
   /** Called for each drawn frame with where each part is on screen. Parts out of view are left out. */
-  placeLabels: (spots: Spots) => void;
+  placeLabels: (spots: Spots, sizes: Sizes) => void;
 }
+
+/** Where the length and height of each changed part can be written, next to its frame. */
+export type Sizes = Partial<Record<PartName, Record<'length' | 'height', { x: number; y: number } | undefined>>>;
 
 /** Screen positions in CSS pixels. `side` is which side of the divider the part is on. */
 export type Spots = Partial<Record<PartName, { x: number; y: number; side: 0 | 1 }>>;
@@ -40,7 +44,7 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions) {
   controls.maxPolarAngle = Math.PI * 0.485;
   canvas.style.touchAction = 'pan-y';
 
-  let panes: { spec: ModelSpec; key: string; model: THREE.Group; scene: THREE.Scene; sun: THREE.DirectionalLight; sky: THREE.HemisphereLight; lamps: THREE.PointLight[] }[] = [];
+  let panes: { spec: ModelSpec; key: string; model: THREE.Group; scene: THREE.Scene; sun: THREE.DirectionalLight; sky: THREE.HemisphereLight; lamps: THREE.PointLight[]; frames?: Frames }[] = [];
   let places: Partial<Record<PartName, Viewpoint>> = {};
   let framed = true; // false once the visitor has turned the model by hand
   let layout: Layout = 'single';
@@ -48,6 +52,8 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions) {
   let part: PartName = 'Overview';
   let visible = true;
   let opened = false;
+  let changes: PartName[] = [];
+  let accent = '#c8192f';
 
   // --- Animation loop: runs only while something is moving -------------------------------
   const tweens = new Map<string, { begin: number; ms: number; step: (t: number) => void }>();
@@ -155,14 +161,26 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions) {
     shadowsDirty = false;
 
     const spots: Spots = {};
-    for (const [name, place] of Object.entries(places) as [PartName, Viewpoint][]) {
+    for (const [name, place] of Object.entries(places) as [PartName, Viewpoint | undefined][]) {
+      if (!place) continue; // not every design has every part
       const at = place.pin.clone().project(camera);
       const x = ((at.x + 1) / 2) * width;
       const y = ((1 - at.y) / 2) * height;
       const inside = at.z < 1 && x > 8 && x < width - 8 && y > 84 && y < height - 60;
       if (inside && mode !== 'beside' && effects.explode.value < 0.02) spots[name] = { x, y, side: mode === 'slide' && x > width * split ? 1 : 0 };
     }
-    options.placeLabels(spots);
+    const sizes: Sizes = {};
+    if (mode !== 'beside' && frameOpacity() > 0.5) {
+      for (const [name, at] of panes[0]!.frames?.edges ?? []) {
+        const [length, tall] = [at.length, at.height].map((point) => {
+          const p = point.clone().project(camera);
+          const spot = { x: ((p.x + 1) / 2) * width, y: ((1 - p.y) / 2) * height };
+          return p.z < 1 && spot.x > 30 && spot.x < width - 30 && spot.y > 50 && spot.y < height - 16 ? spot : undefined;
+        });
+        sizes[name] = { length, height: tall };
+      }
+    }
+    options.placeLabels(spots, sizes);
   }
 
   // --- What is shown ------------------------------------------------------------------------
@@ -177,8 +195,32 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions) {
     tween(`build ${groups[0]?.id}`, ms, (t) => setBuild(groups, from + (BUILT - from) * t));
   }
 
+  // --- Differences ----------------------------------------------------------------------------
+  const frameOpacity = () => effects.mark.value * Math.max(0, 1 - effects.explode.value * 4); // frames fit the closed model only
+  function showFrames() {
+    for (const pane of panes) {
+      pane.frames?.show(frameOpacity(), effects.night.value);
+      const line = pane.model.getObjectByName('Approved clubhouse extent');
+      if (line) line.visible = effects.mark.value < 0.5; // the frames say the same thing
+    }
+  }
+  /** Tells each piece whether it changes, and draws both sizes around those that do. */
+  function markChanges() {
+    const [before, after] = panes;
+    const marked = after ? changes : [];
+    const names = marked.flatMap((name) => pieces[name]);
+    for (const pane of panes) {
+      for (const group of pane.model.children) group.userData.changed.value = !after || names.includes(group.name) ? 1 : 0;
+      pane.frames?.dispose();
+      pane.frames = after && frames(before!.model, after.model, marked, accent);
+      if (pane.frames) pane.scene.add(pane.frames.group);
+    }
+    showFrames();
+  }
+
   function light(night: number) {
     effects.night.value = night;
+    showFrames();
     for (const { sun, sky, lamps } of panes) {
       const low = Math.sin(night * Math.PI); // a golden moment on the way to dusk
       sun.position.set(-55 - 50 * night, 85 - 45 * low, 70 - 30 * night);
@@ -214,7 +256,8 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions) {
     return { spec, key, model, scene, sun, sky, lamps };
   }
 
-  function disposePane({ model, sun }: (typeof panes)[number]) {
+  function disposePane({ model, sun, frames }: (typeof panes)[number]) {
+    frames?.dispose();
     sun.shadow.dispose();
     model.traverse((o) => {
       if (!(o instanceof THREE.Mesh)) return;
@@ -225,7 +268,9 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions) {
   }
 
   /** Shows these models. A different building goes up only after the old one has come down. */
-  function setModels(specs: ModelSpec[], intro: boolean) {
+  function setModels(specs: ModelSpec[], intro: boolean, changed: PartName[] = [], color = accent) {
+    changes = changed;
+    accent = color;
     const standing = panes.flatMap((pane) => pane.model.children);
     const height = standing[0]?.userData.build.value as number;
     const interrupted = tweens.delete('leave');
@@ -253,13 +298,13 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions) {
     panes.forEach((pane, i) => {
       const old = before[i];
       if (old === pane) return;
-      const facadeChanged = old && old.spec.facade.name !== pane.spec.facade.name;
-      const changed = pane.model.children.filter((group) =>
-        moved ? true : old ? group.name === 'Clubhouse' || (facadeChanged && /Entrance|gable/.test(group.name)) : intro);
+      const names = old && !moved ? changedParts(old.spec, pane.spec).flatMap((name) => pieces[name]) : null;
+      const changed = pane.model.children.filter((group) => (names ? names.includes(group.name) : moved || intro));
       if (changed.length) assemble(changed, old && !moved ? 0.7 : 0, old ? 3000 : 3800);
     });
     before.filter((pane) => !panes.includes(pane)).forEach(disposePane);
-    places = viewpoints(panes[0]!.model);
+    places = viewpoints(...panes.map((pane) => pane.model));
+    markChanges();
     light(effects.night.value);
     if (first) go(part, intro ? 3400 : 0, intro);
     else if (framed || moved) go(part, 1200);
@@ -332,9 +377,18 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions) {
       const from = effects.explode.value;
       tween('explode', 1500, (t) => {
         effects.explode.value = from + ((on ? 1 : 0) - from) * easeInOut(t);
+        showFrames();
         allowShadows();
       });
       go(part, 1500);
+    },
+    /** Greys out whatever stays the same and frames whatever changes. */
+    setDifferences(on: boolean, ms = 900) {
+      const from = effects.mark.value;
+      tween('mark', ms, (t) => {
+        effects.mark.value = from + ((on ? 1 : 0) - from) * easeInOut(t);
+        showFrames();
+      });
     },
     setLayout(next: Layout) {
       layout = next;

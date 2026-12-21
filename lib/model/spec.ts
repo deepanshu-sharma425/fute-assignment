@@ -8,6 +8,9 @@ export interface ModelSpec {
   clubhouseSqm: number | null;
   previousClubhouseSqm?: number | null; // draws the approved footprint on the ground for comparison
   apartments: number[]; // e.g. [2, 3] for "2 and 3 BHK"; empty when not stated
+  storeys: number | null; // of the tallest block; null when the brief does not say
+  poolLength: number | null; // metres; 0 for "none", null when the brief does not say
+  roof: 'timber' | 'planted' | 'solar' | null; // of the clubhouse; null when the brief names none we can draw
 }
 
 const facades: [RegExp, ModelSpec['facade']['pattern'], string[]][] = [
@@ -31,13 +34,19 @@ export function facadeStyle(name: string | null): Omit<ModelSpec['facade'], 'nam
 export function modelSpec(facts: Fact[], config: { form?: ModelSpec['form']; trees?: ModelSpec['trees'] }): ModelSpec {
   const value = (pattern: RegExp) => facts.find((f) => pattern.test(f.key))?.value ?? null;
   const facade = value(/facade/);
-  const area = value(/clubhouse_area/)?.match(/\d[\d,]*(\.\d+)?/)?.[0].replaceAll(',', '');
+  const number = (text: string | null | undefined) => (text ? Number(text.replaceAll(',', '')) : null);
+  const pool = value(/pool/);
+  const roof = value(/clubhouse_roof/) ?? '';
   return {
     form: config.form ?? 'towers',
     trees: config.trees ?? 'conifer',
     facade: { name: facade, ...facadeStyle(facade) },
-    clubhouseSqm: area ? Math.min(Number(area), 6000) : null,
+    clubhouseSqm: number(value(/clubhouse_area/)?.match(/\d[\d,]*(\.\d+)?/)?.[0]),
     apartments: [...new Set(value(/apartment_mix/)?.match(/\d+/g)?.map(Number) ?? [])].slice(0, 4),
+    storeys: number(value(/storeys/)?.match(/\d+/)?.[0]),
+    // Only a length in metres can be drawn: "250 sqm" says nothing about the shape.
+    poolLength: /^(no|none)\b/i.test(pool ?? '') ? 0 : number(pool?.match(/(\d+(?:\.\d+)?)\s*(?:m|met(?:re|er)s?)\b/i)?.[1]),
+    roof: /solar|photovoltaic/i.test(roof) ? 'solar' : /plant|green|garden|sedum/i.test(roof) ? 'planted' : /timber|wood/i.test(roof) ? 'timber' : null,
   };
 }
 
