@@ -190,3 +190,4 @@ Before an enterprise release: single sign-on with multi-factor login, a backgrou
 This project was built with Claude Code (Claude Opus 5.5), which wrote most of the code, tests and documentation under the candidate's direction.
 
 Third-party packages: Next.js, React, three.js, OpenAI SDK, node-postgres, PGlite, Zod, unpdf, Archivo (font), TypeScript and Vitest. No other third-party code was copied in.
+# fute-assignment
