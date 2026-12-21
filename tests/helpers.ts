@@ -23,13 +23,26 @@ export async function startDatabase(): Promise<() => Promise<void>> {
   } else {
     process.env.DATABASE_URL = 'pglite://memory';
   }
-  await migrate();
+  if (server) await withServerLock(server, migrate);
+  else await migrate();
   await onboard('config/organisations/alpha.json', process.env.SEED_PASSWORD!);
   await onboard('config/organisations/beta.json', process.env.SEED_PASSWORD!);
   return async () => {
     await closeDb();
     await drop();
   };
+}
+
+/** Roles are shared by the whole server, so test files must not create pcd_app at the same moment. */
+async function withServerLock(connectionString: string, work: () => Promise<unknown>) {
+  const client = new pg.Client({ connectionString });
+  await client.connect();
+  try {
+    await client.query('SELECT pg_advisory_lock(7301)');
+    await work();
+  } finally {
+    await client.end(); // releases the lock
+  }
 }
 
 async function admin(connectionString: string, sql: string) {
