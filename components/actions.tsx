@@ -130,20 +130,23 @@ export function RunComparison({ comparisonId, label, quiet, then }: { comparison
   );
 }
 
-/** Opens another design of the project. Its baseline is the first brief a designer uploads to it. */
-export function NewDesign({ projectId, next }: { projectId: string; next: number }) {
+/** One button: choose a brief, and it becomes the baseline of a new design with its own 3D model. */
+export function NewDesign({ projectId }: { projectId: string }) {
   const { send, error, busy } = useAction();
-  const [form, setForm] = useState<'towers' | 'court'>('court');
+  const upload = async (input: HTMLInputElement) => {
+    const body = new FormData();
+    body.set('file', input.files![0]!);
+    input.value = ''; // so that the same file can be chosen again after an error
+    await send(`/api/projects/${projectId}/designs`, body, ({ id }) => `/projects/${id}`);
+  };
   return (
-    <section className="stack">
-      <h2>Start design {next}</h2>
-      <p className="muted">It gets its own baseline, versions, approvals and 3D model. What is approved here stays as it is.</p>
-      <div className="segments orgs" role="group" aria-label="Layout of the 3D model">
-        {(['towers', 'court'] as const).map((f) => <button key={f} type="button" aria-pressed={form === f} onClick={() => setForm(f)}>{f === 'towers' ? 'Towers' : 'Courtyard'}</button>)}
-      </div>
+    <>
+      <label className="new">
+        {busy ? 'Uploading…' : '+ New'}
+        <input className="visually-hidden" type="file" accept=".txt,.pdf,text/plain,application/pdf" disabled={busy} aria-label="Add a new design from a brief" onChange={(e) => e.target.files?.length && void upload(e.target)} />
+      </label>
       <Problem>{error}</Problem>
-      <div><button disabled={busy} onClick={() => void send(`/api/projects/${projectId}/designs`, { form }, ({ id }) => `/projects/${id}`)}>Start design {next}</button></div>
-    </section>
+    </>
   );
 }
 

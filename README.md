@@ -57,7 +57,7 @@ Then set `AI_PROVIDER` and the matching key in `.env.local`. With `AI_PROVIDER=o
 | Account | Role |
 | --- | --- |
 | `designer@alpha.example` | Uploads briefs, runs comparisons |
-| `reviewer@alpha.example` | Approves or rejects, starts new designs |
+| `reviewer@alpha.example` | Approves or rejects |
 | `marketing@alpha.example` | Sees approved changes and Marketing alerts |
 | `reviewer@beta.example` | Reviewer in the other organisation |
 | `sales@alpha.example`, `designer@beta.example` | Extra accounts, to show Sales alerts and Beta uploads |
@@ -217,7 +217,7 @@ npx vercel deploy --prod
 - Scanned PDFs are refused, because there is no text recognition.
 - The cross-check for missed changes and the 3D model only understand `Label: value` briefs. The AI also reads ordinary prose.
 - Warnings about missed changes do not create a change to approve. The designer uploads a corrected brief or runs the comparison again.
-- The first brief of a design becomes its baseline without a review step, because there is nothing to compare it with.
+- The first brief of a design becomes its baseline without a review step, because there is nothing to compare it with. This also applies to designs added with **+ New**. They never change what is approved for another design.
 - Accounts are created by onboarding. There is no password reset, single sign-on or admin screen.
 - Alerts appear when a page loads. There is no live push.
 - Local PGlite allows one process at a time, so stop the dev server before running database commands.
@@ -248,7 +248,7 @@ These are illustrations, not design documents. **Download** saves a GLB file, an
 
 ### Several designs of one project
 
-Each design has its own baseline, versions, approvals, alerts and 3D model, and starting one leaves the others as they are. A reviewer chooses towers or a courtyard and clicks **Start design 2**. A designer then uploads its first brief. Only reviewers can start one, so a designer cannot get round an approval by uploading a new baseline. A new design has to receive its first brief before the next can be started.
+A designer clicks **+ New** on the project page and chooses a brief. It becomes the baseline of design 2, with its own versions, approvals, alerts and 3D model. Design 1 stays as it is. Designs alternate between a towers and a courtyard layout, so they are easy to tell apart.
 
 ### Interface
 

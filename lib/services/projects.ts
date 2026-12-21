@@ -96,26 +96,39 @@ async function listDesigns(tx: Tx, orgId: string, projectId: string): Promise<De
 }
 
 /**
- * Opens another design of the same project, with its own baseline still to be uploaded. What is approved for the
- * other designs stays as it is. Reviewers do this, so that a new baseline cannot be used to get round an approval.
+ * Saves a brief as the baseline of another design of the same project. What is approved for the other designs
+ * stays as it is. A brief that cannot be used creates nothing.
  */
-export async function startDesign(user: SessionUser, projectId: string, input: { form?: unknown }) {
-  requireCan(user, 'startDesign');
-  const { form } = input;
-  if (form !== 'towers' && form !== 'court') throw invalid('Choose towers or a courtyard.');
+export async function addDesign(user: SessionUser, projectId: string, file: BriefFile) {
+  requireCan(user, 'uploadVersion');
   return withOrg(user.orgId, async (tx) => {
     await findProject(tx, user.orgId, projectId);
     const first = await findProject(tx, user.orgId, (await listDesigns(tx, user.orgId, projectId))[0]!.id);
     await lockProject(tx, first.id);
-    const latest = (await listDesigns(tx, user.orgId, first.id)).at(-1)!; // read after the lock: someone may have just started one
-    if (!latest.started) throw conflict(`Design ${latest.designNo} is still waiting for its first brief. Use that one.`);
-    const designNo = latest.designNo + 1;
-    const { rows } = await tx.query<{ id: string }>(
-      `INSERT INTO projects (org_id, code, name, model_config, design_of, design_no) VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`,
-      [user.orgId, `${first.code}-${designNo}`, `${first.name}, design ${designNo}`, JSON.stringify({ ...first.modelConfig, form }), first.id, designNo],
+    const designs = await listDesigns(tx, user.orgId, first.id); // read after the lock: someone may have just added one
+    const same = await tx.query<{ designNo: number }>(
+      `SELECT p.design_no AS "designNo" FROM document_versions v JOIN projects p ON p.id = v.project_id
+       WHERE v.org_id = $1 AND v.version_no = 1 AND v.sha256 = $2 AND p.id = ANY($3)`,
+      [user.orgId, file.sha256, designs.map((d) => d.id)],
     );
-    return { id: rows[0]!.id, designNo };
+    if (same.rows[0]) throw conflict(`This file is already the first version of design ${same.rows[0].designNo}. Nothing was saved.`);
+
+    const latest = designs.at(-1)!;
+    const designNo = latest.started ? latest.designNo + 1 : latest.designNo; // use an empty design before adding another
+    const id = latest.started ? await insertDesign(tx, user.orgId, first, designNo) : latest.id;
+    await saveVersion(tx, user, id, file);
+    return { id, designNo };
   });
+}
+
+async function insertDesign(tx: Tx, orgId: string, first: ProjectRow, designNo: number): Promise<string> {
+  // Every other design is drawn with the other layout, so that they are easy to tell apart.
+  const forms = first.modelConfig.form === 'court' ? (['court', 'towers'] as const) : (['towers', 'court'] as const);
+  const { rows } = await tx.query<{ id: string }>(
+    `INSERT INTO projects (org_id, code, name, model_config, design_of, design_no) VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`,
+    [orgId, `${first.code}-${designNo}`, `${first.name}, design ${designNo}`, JSON.stringify({ ...first.modelConfig, form: forms[(designNo - 1) % 2] }), first.id, designNo],
+  );
+  return rows[0]!.id;
 }
 
 export async function findProject(tx: Tx, orgId: string, projectId: string): Promise<ProjectRow> {

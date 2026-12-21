@@ -1,5 +1,6 @@
 import { SESSION_COOKIE, userForToken } from './auth.ts';
-import { AppError } from './errors.ts';
+import { AppError, invalid } from './errors.ts';
+import { MAX_FILE_BYTES, readBrief, type BriefFile } from './files.ts';
 import type { SessionUser } from './permissions.ts';
 
 type Params = Record<string, string>;
@@ -46,4 +47,15 @@ export async function jsonBody(request: Request): Promise<Record<string, unknown
   const body = await request.json().catch(() => null);
   if (!body || typeof body !== 'object' || Array.isArray(body)) throw new AppError(400, 'bad_request', 'Send a JSON object.');
   return body as Record<string, unknown>;
+}
+
+/** The brief sent with an upload form, checked and read. */
+export async function briefFrom(request: Request): Promise<BriefFile> {
+  if (Number(request.headers.get('content-length')) > MAX_FILE_BYTES + 10_000) {
+    throw new AppError(413, 'too_large', 'That file is over the 2 MB limit.');
+  }
+  const form = await request.formData().catch(() => null);
+  const file = form?.get('file');
+  if (!(file instanceof File) || !file.name) throw invalid('Choose a file to upload.');
+  return readBrief(file.name, new Uint8Array(await file.arrayBuffer()));
 }

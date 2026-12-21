@@ -21,9 +21,6 @@ export default async function ProjectPage({ params }: PageProps<'/projects/[id]'
   const uploads = can(user, 'uploadVersion');
   const facts = project.facts.filter((f) => f.key !== 'project');
   const spec = modelSpec(project.facts, project.modelConfig);
-  const latest = project.designs.at(-1)!;
-  const side = uploads ? <UploadForm projectId={project.id} first={versions?.length === 0} />
-    : can(user, 'startDesign') && latest.started ? <NewDesign projectId={project.id} next={latest.designNo + 1} /> : null;
 
   return (
     <>
@@ -39,7 +36,7 @@ export default async function ProjectPage({ params }: PageProps<'/projects/[id]'
             >
               <h1>{project.briefName}</h1>
               <p>The approved design. It changes only when a reviewer approves a change.</p>
-              <Designs designs={project.designs} current={project.id} />
+              <Designs designs={project.designs} current={project.id} canAdd={uploads} />
             </ModelStage>
             <ul className="facts">
               {facts.map((f) => (
@@ -62,25 +59,26 @@ export default async function ProjectPage({ params }: PageProps<'/projects/[id]'
         </div>
       )}
       {versions ? (
-        <div className={side ? 'columns' : undefined}>
+        <div className={uploads ? 'columns' : undefined}>
           <section className="stack">
             <h2>Versions</h2>
             {versions.length ? <ol className="timeline" reversed>{versions.map((v, i) => <Version key={v.id} version={v} latest={i === 0} />)}</ol>
               : <p className="muted">Nothing has been uploaded.</p>}
           </section>
-          {side}
+          {uploads ? <UploadForm projectId={project.id} first={versions.length === 0} /> : null}
         </div>
       ) : null}
     </>
   );
 }
 
-/** Moves between the designs of one project. */
-function Designs({ designs, current }: { designs: Design[]; current: string }) {
-  if (designs.length < 2) return null;
+/** Moves between the designs of one project, and adds another. */
+function Designs({ designs, current, canAdd }: { designs: Design[]; current: string; canAdd?: boolean }) {
+  if (designs.length < 2 && !canAdd) return null;
   return (
     <nav className="designs" aria-label="Designs">
       {designs.map((d) => <Link key={d.id} href={`/projects/${d.id}`} aria-current={d.id === current ? 'page' : undefined}>Design {d.designNo}</Link>)}
+      {canAdd ? <NewDesign projectId={current} /> : null}
     </nav>
   );
 }
