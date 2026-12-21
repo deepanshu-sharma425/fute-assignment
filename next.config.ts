@@ -2,8 +2,8 @@ import type { NextConfig } from 'next';
 
 const config: NextConfig = {
   poweredByHeader: false,
+  experimental: { authInterrupts: true }, // enables forbidden() and its real 403 status
   serverExternalPackages: ['@electric-sql/pglite', 'pg'],
-  // Migrations are read from disk by scripts, not by the running app.
   headers: async () => [
     {
       source: '/:path*',
