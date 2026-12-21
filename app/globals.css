@@ -44,7 +44,7 @@ h1:not(.file)::after { content: '.' / ''; color: var(--link); }
 h2 { font-size: 1.75rem; line-height: 1.15; letter-spacing: -0.035em; }
 h3 { font-size: 0.9688rem; line-height: 1.3; font-weight: 700; }
 /* Small capitals labels */
-.nav, .org, button, .fact-name, .figures dt, .tag, .status, .certainty, .progress p, .pin button, .eyebrow, .quotes .small, .plan h3, .impacts strong, .field label, .login-form label {
+.nav, .org, button, .fact-name, .figures dt, .tag, .status, .certainty, .progress p, .pin button, .quotes .small, .plan h3, .impacts strong, .field label, .login-form label {
   font-family: var(--sans); font-size: 0.7188rem; font-weight: 700; letter-spacing: 0.09em; text-transform: uppercase;
 }
 a { color: inherit; text-underline-offset: 0.25em; text-decoration-thickness: 1px; text-decoration-color: var(--link); }
