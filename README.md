@@ -1,0 +1,192 @@
+# Project Change Desk
+
+Design uploads a revised project brief. AI lists what changed, with quotes from both versions. A reviewer approves or rejects each change. Marketing and Sales then see the approved change and an alert, and a 3D model of the project updates to match.
+
+Two client organisations, Alpha and Beta, run on one codebase. All data is synthetic and comes from the assessment brief.
+
+![Reviewing changes, with the approved and proposed models side by side](docs/screenshots/3-reviewer-approves.png)
+
+## Status
+
+| Requirement | State |
+| --- | --- |
+| Login, roles, organisation isolation | Working and tested |
+| Upload, versions, comparison, review, alerts | Working and tested |
+| AI comparison | Run live through **Groq** (`openai/gpt-oss-120b`), using the OpenAI SDK |
+| OpenAI's own API | Implemented and tested against a stub server. **Not yet run against OpenAI**, because no OpenAI key was available |
+| Cloud database | Schema and accounts are live on Neon Postgres 18 |
+| Cloud URL | To be added after the first Vercel deployment |
+
+Actual hours spent: _to be completed by the candidate_
+
+## Run it locally
+
+You need Node 22.18 or later. No database server is required: by default the app uses PGlite, which is Postgres compiled to run inside Node.
+
+```bash
+npm install
+npm run setup    # writes .env.local, applies the schema, creates both organisations
+npm run dev      # http://localhost:3000
+```
+
+Then set `AI_PROVIDER` and the matching key in `.env.local`. With `AI_PROVIDER=offline` the app uses simple rules instead of AI, and says so on screen.
+
+| Account | Role |
+| --- | --- |
+| `designer@alpha.example` | Uploads briefs, runs comparisons |
+| `reviewer@alpha.example` | Approves or rejects |
+| `marketing@alpha.example` | Sees approved changes and Marketing alerts |
+| `reviewer@beta.example` | Reviewer in the other organisation |
+| `sales@alpha.example`, `designer@beta.example` | Extra accounts, to show Sales alerts and Beta uploads |
+
+The password is `SEED_PASSWORD` in `.env.local`. It is random for each installation and is not in this repository. Sample briefs are in [samples/](samples/).
+
+| Command | What it does |
+| --- | --- |
+| `npm test` | All tests, on in-memory Postgres |
+| `TEST_DATABASE_URL=postgres://… npm test` | The same tests on a real server, using throwaway databases |
+| `npm run typecheck`, `npm run build` | Type check and production build |
+| `npm run db:reset` | Clears the local database. Refuses to run on a real server |
+| `npm run onboard -- config/organisations/beta.json` | Adds or updates an organisation |
+| `npm run models` | Rebuilds the sample 3D files in [models/](models/) |
+
+### Environment variables
+
+| Name | Purpose |
+| --- | --- |
+| `DATABASE_URL` | `pglite://.data/pg` or a Postgres URL |
+| `AI_PROVIDER` | `openai`, `groq` or `offline` |
+| `OPENAI_API_KEY`, `OPENAI_MODEL` | Used when the provider is `openai` |
+| `GROQ_API_KEY`, `GROQ_MODEL` | Used when the provider is `groq` |
+| `AI_TIMEOUT_MS` | How long to wait for the AI. Default 25000 |
+| `AI_INPUT_PRICE`, `AI_OUTPUT_PRICE` | USD per million tokens, for the cost log |
+| `SEED_PASSWORD` | Password for accounts created by onboarding. Not needed by the running app |
+
+## Architecture
+
+```mermaid
+flowchart LR
+  B[Browser<br>React + three.js] -->|session cookie| N[Next.js on Node<br>pages and /api routes]
+  N --> S[lib/services<br>role check, workflow]
+  S -->|one transaction per action,<br>app.org_id set| P[(Postgres<br>row-level security)]
+  S -->|key stays on the server| A[AI provider<br>strict JSON schema]
+  A -->|untrusted answer| V[lib/ai/verify.ts<br>checks every quote]
+  V --> P
+```
+
+Pages and API routes call the same functions in `lib/services`, so a permission check cannot exist in one and be missing from the other.
+
+| Path | Contents |
+| --- | --- |
+| [lib/permissions.ts](lib/permissions.ts) | Every role rule |
+| [lib/db.ts](lib/db.ts) | Database access and organisation scoping |
+| [lib/services/](lib/services/) | Projects and versions, comparisons, changes and decisions, alerts |
+| [lib/ai/](lib/ai/) | Providers, output schema, verification |
+| [lib/model/](lib/model/) | 3D model built from the brief's values |
+| [db/migrations/](db/migrations/) | Schema |
+| [config/organisations/](config/organisations/) | One file per client organisation |
+
+### Database
+
+```mermaid
+erDiagram
+  organisations ||--o{ users : has
+  organisations ||--o{ projects : has
+  projects ||--o{ document_versions : "keeps every"
+  projects ||--o{ project_facts : "current approved values"
+  document_versions ||--o| comparisons : "compared in"
+  comparisons ||--o{ changes : finds
+  comparisons ||--o{ ai_calls : "logs cost"
+  changes ||--o{ change_impacts : affects
+  changes ||--o| decisions : "decided by"
+  change_impacts ||--o| alerts : "sent on approval"
+```
+
+### How organisations are kept apart
+
+1. The organisation comes from the session row, never from the request.
+2. Every query filters on `org_id`.
+3. Each request's transaction runs as a restricted role with row-level security, so a query that forgets its filter still returns nothing from another organisation.
+4. Composite foreign keys stop a row in one organisation from pointing at another's.
+
+Another organisation's record returns 404, the same as one that does not exist, so ids cannot be probed.
+
+### How approval is protected
+
+One function, `decideChange`, records decisions. A database trigger refuses to mark a change approved unless a reviewer's decision row exists and the evidence was verified. The application role cannot edit or delete stored versions or decisions.
+
+### When the AI is wrong or slow
+
+- **Invented change:** each quote must appear in the stored document and contain the claimed value. If not, the change is shown as unverified and cannot be approved.
+- **Missed change:** a plain field comparison runs alongside the AI and warns the reviewer about anything left out.
+- **Inferred impact:** labelled as stated, inferred or uncertain. "Stated" is downgraded if the quote does not name the department.
+- **Timeout or outage:** the upload is saved before the AI is called. The comparison is marked failed with a reason and can be run again.
+- **Instructions hidden in a brief:** the AI has no tools and can only fill in the schema. A person still approves the result.
+
+### Which versions are compared
+
+Version 1 is the baseline. Each later version is compared with the most recent fully approved one, so a rejected change comes up again if the next revision still contains it. When a newer version has been compared, undecided changes from older ones are marked as replaced and stay in the history.
+
+## 3D models
+
+The viewer builds each project from its approved values. On the review page it shows the approved and proposed designs side by side.
+
+| From the brief | Not from the brief |
+| --- | --- |
+| Facade material, clubhouse area (to scale, as two equal floors), apartment widths from the BHK mix | Number of storeys, site layout, sales gallery size, planting |
+
+These are illustrations, not design documents. **Download 3D model** saves a GLB file, and ready-made ones for the three sample briefs are in [models/](models/).
+
+## Adding organisations
+
+Copy a file in `config/organisations/`, change the name, colour, departments, approval setting, AI limit, projects and users, then run `npm run onboard -- <file>`. Beta was added this way and differs from Alpha in colour, departments and comment policy, with no code changes. For 100 organisations the same function would sit behind an admin screen. Each organisation is a set of rows, not a deployment.
+
+## Deployment
+
+The app targets Vercel with Neon Postgres in the same US East (Ohio) region.
+
+```bash
+# 1. Database: put DATABASE_URL and SEED_PASSWORD in .env.cloud (ignored by git)
+node --env-file=.env.cloud scripts/migrate.ts
+node --env-file=.env.cloud scripts/onboard.ts config/organisations/alpha.json config/organisations/beta.json
+
+# 2. App
+npx vercel login && npx vercel link
+for k in DATABASE_URL AI_PROVIDER GROQ_API_KEY GROQ_MODEL AI_TIMEOUT_MS AI_INPUT_PRICE AI_OUTPUT_PRICE; do
+  node --env-file=.env.cloud -e "process.stdout.write(process.env.$k)" | npx vercel env add $k production
+done
+npx vercel deploy --prod
+```
+
+`/api/health` checks the app and its database. To investigate a failure, look there first, then at the `[comparison] failed` log lines, then at the `ai_calls` table, which records the outcome, time, tokens and cost of every attempt.
+
+SQLite is not used. Local and cloud databases both run Postgres with the same migration.
+
+## AI use and cost
+
+One comparison of the sample briefs used about 740 input and 1,000 to 1,400 output tokens and took 2 to 3 seconds on Groq.
+
+| Provider and model | Price per million tokens (in / out) | One comparison |
+| --- | --- | --- |
+| Groq `openai/gpt-oss-120b` | $0.33 / $0.71 | about $0.001, measured |
+| OpenAI `gpt-4.1-mini` | $0.40 / $1.60 | about $0.002, estimated from the same token counts |
+
+Prices were read from each provider's site in December 2026. Spending is limited by a daily comparison limit per organisation, a 40,000-character limit per brief, a cap on output tokens and no automatic retries.
+
+## Known limitations
+
+- OpenAI's own API has not been exercised live. See the status table.
+- Scanned PDFs are refused, because there is no text recognition.
+- The cross-check for missed changes and the 3D model only understand `Label: value` briefs. The AI also reads ordinary prose.
+- Warnings about missed changes do not create a change to approve. The designer uploads a corrected brief or runs the comparison again.
+- Accounts are created by onboarding. There is no password reset, single sign-on or admin screen.
+- Alerts appear when a page loads. There is no live push.
+- Local PGlite allows one process at a time, so stop the dev server before running database commands.
+
+Before an enterprise release: single sign-on with multi-factor login, a background queue for comparisons, virus scanning and object storage for files, monitoring and alerting, tested backups, a data retention policy, and an evaluation set to measure AI accuracy when the model or prompt changes.
+
+## Disclosure
+
+This project was built with Claude Code (Claude Opus 5.5), which wrote most of the code, tests and documentation under the candidate's direction.
+
+Third-party packages: Next.js, React, three.js, OpenAI SDK, node-postgres, PGlite, Zod, unpdf, Archivo (font), TypeScript and Vitest. No other third-party code was copied in.
