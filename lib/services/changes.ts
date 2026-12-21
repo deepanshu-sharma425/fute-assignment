@@ -101,13 +101,8 @@ export async function getComparison(user: SessionUser, comparisonId: string) {
     const comparison = rows[0];
     if (!comparison) throw notFound('That comparison');
     const changes = await tx.query<Change>(`${CHANGE_SQL} AND ch.comparison_id = $2 ORDER BY ch.position`, [user.orgId, comparisonId]);
-    const runs = await tx.query<{ ms: number; inputTokens: number; outputTokens: number; costUsd: number }>(
-      `SELECT latency_ms AS ms, input_tokens AS "inputTokens", output_tokens AS "outputTokens", cost_usd::float8 AS "costUsd"
-       FROM ai_calls WHERE org_id = $1 AND comparison_id = $2 AND outcome = 'ok' ORDER BY created_at DESC LIMIT 1`,
-      [user.orgId, comparisonId],
-    );
     const approved: Fact[] = await approvedFacts(tx, user.orgId, comparison.projectId);
-    return { ...comparison, changes: changes.rows, approved, run: runs.rows[0] ?? null };
+    return { ...comparison, changes: changes.rows, approved };
   });
 }
 

@@ -224,10 +224,28 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions) {
     });
   }
 
-  /** Shows these models. After an approval, only the parts that changed are rebuilt before your eyes. */
+  /** Shows these models. A different building goes up only after the old one has come down. */
   function setModels(specs: ModelSpec[], intro: boolean) {
+    const standing = panes.flatMap((pane) => pane.model.children);
+    const height = standing[0]?.userData.build.value as number;
+    const interrupted = tweens.delete('leave');
+    if (panes.length && panes[0]!.spec.form !== specs[0]!.form && !options.calm) {
+      for (const name of tweens.keys()) if (name.startsWith('build')) tweens.delete(name);
+      tween('leave', 750, (t) => {
+        setBuild(standing, height * (1 - easeInOut(t)));
+        if (t === 1) showModels(specs, intro);
+      });
+      return;
+    }
+    showModels(specs, intro);
+    if (interrupted) assemble(panes.flatMap((pane) => pane.model.children), height, 2200); // changed back halfway through
+  }
+
+  /** After an approval, only the parts that changed are rebuilt before your eyes. */
+  function showModels(specs: ModelSpec[], intro: boolean) {
     const first = panes.length === 0;
     const before = panes;
+    const moved = !first && before[0]!.spec.form !== specs[0]!.form;
     panes = specs.map((spec, i) => {
       const key = JSON.stringify(spec);
       return before[i]?.key === key ? before[i] : createPane(spec, key);
@@ -237,14 +255,14 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions) {
       if (old === pane) return;
       const facadeChanged = old && old.spec.facade.name !== pane.spec.facade.name;
       const changed = pane.model.children.filter((group) =>
-        old ? group.name === 'Clubhouse' || (facadeChanged && /Entrance|gable/.test(group.name)) : intro);
-      if (changed.length) assemble(changed, old ? 0.7 : 0, old ? 3000 : 3800);
+        moved ? true : old ? group.name === 'Clubhouse' || (facadeChanged && /Entrance|gable/.test(group.name)) : intro);
+      if (changed.length) assemble(changed, old && !moved ? 0.7 : 0, old ? 3000 : 3800);
     });
     before.filter((pane) => !panes.includes(pane)).forEach(disposePane);
     places = viewpoints(panes[0]!.model);
     light(effects.night.value);
     if (first) go(part, intro ? 3400 : 0, intro);
-    else if (framed) go(part, 1200);
+    else if (framed || moved) go(part, 1200);
     stir();
   }
 

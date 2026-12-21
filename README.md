@@ -39,7 +39,7 @@ Then set `AI_PROVIDER` and the matching key in `.env.local`. With `AI_PROVIDER=o
 | `reviewer@beta.example` | Reviewer in the other organisation |
 | `sales@alpha.example`, `designer@beta.example` | Extra accounts, to show Sales alerts and Beta uploads |
 
-The sign-in page lists these emails, and clicking one fills it in. The password is `SEED_PASSWORD` in `.env.local`. It is random for each installation and is not in this repository. Sample briefs are in [samples/](samples/).
+The sign-in page has a switch for Alpha and Beta. It shows that organisation's demo accounts, colour and style of building, and clicking an email fills it in. The switch is only for show: the account decides which organisation opens. The password is `SEED_PASSWORD` in `.env.local`. It is random for each installation and is not in this repository. Sample briefs are in [samples/](samples/).
 
 | Command | What it does |
 | --- | --- |
@@ -144,9 +144,9 @@ These are illustrations, not design documents. **Download** saves a GLB file, an
 
 The colours, typefaces and square, ruled layout follow [futeservices.com](https://futeservices.com/). The FUTÉ logo is not used. Each organisation's own accent colour comes from its config file.
 
-Light and dark mode follow the device until someone uses the switch, which is remembered in a cookie. In dark mode the model is shown at dusk with its windows lit. Animations are turned off for people whose device asks for reduced motion.
+Light and dark mode follow the device until someone uses the switch, which is remembered in a cookie. In dark mode the model is shown at dusk with its windows lit. Pages fade into each other, the highlight slides between tabs, and report cards ease in while scrolling. This uses CSS and React's view transitions, with no animation library, and older browsers simply skip it. All of it is turned off for people whose device asks for reduced motion.
 
-The review page doubles as a report: a summary, each change with its quotes, and the actions for each department. **Print report** gives a clean paper version.
+The review page doubles as a report: a summary, each change with its quotes, and the actions for each department. **Print report** gives a clean paper version. The AI service used is not named on screen. It is stored with every run in `ai_calls`, and runs made with offline rules are always marked as not AI.
 
 ## Adding organisations
 

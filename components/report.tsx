@@ -2,29 +2,21 @@ import { Certainty } from '@/components/changes.tsx';
 import type { ProviderName } from '@/lib/ai/types.ts';
 import type { Change } from '@/lib/services/changes.ts';
 
-interface Run { ms: number; inputTokens: number; outputTokens: number; costUsd: number }
-
 const list = new Intl.ListFormat('en-GB');
 const count = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 export const names = (changes: Pick<Change, 'impacts'>[]) => [...new Set(changes.flatMap((c) => c.impacts.map((i) => i.department)))].sort();
 export const listNames = (items: string[]) => list.format(items);
 
 /** The headline figures for one comparison. Everything here is counted by our code, not written by the AI. */
-export function ReportSummary({ changes, run, provider, model }: { changes: Change[]; run: Run | null; provider: ProviderName | null; model: string | null }) {
+export function ReportSummary({ changes }: { changes: Change[] }) {
   const quotes = changes.flatMap((c) => [c.oldValue && c.oldEvidence, c.newValue && c.newEvidence]).filter(Boolean).length;
   const doubtful = changes.filter((c) => !c.evidenceVerified).length;
   const departments = names(changes);
-  const service = provider === 'groq' ? 'Groq' : 'OpenAI';
   return (
     <dl className="figures">
       <div><dt>Found</dt><dd>{count(changes.length, 'change')}</dd><dd>{changes.map((c) => c.field).join(', ')}</dd></div>
       <div><dt>Affects</dt><dd>{count(departments.length, 'department')}</dd><dd>{departments.join(', ') || 'None listed'}</dd></div>
       <div><dt>Evidence</dt><dd>{doubtful ? `${doubtful} not proven` : 'All found'}</dd><dd>{doubtful ? 'Unproven changes cannot be approved' : `${count(quotes, 'quote')} matched to the stored files`}</dd></div>
-      <div>
-        <dt>Compared by</dt>
-        <dd>{provider === 'offline' ? 'Offline rules' : service}</dd>
-        <dd>{provider === 'offline' ? 'Not AI' : model}{run && provider !== 'offline' ? `, ${(run.ms / 1000).toFixed(1)} s, $${run.costUsd.toFixed(4)}` : ''}</dd>
-      </div>
     </dl>
   );
 }

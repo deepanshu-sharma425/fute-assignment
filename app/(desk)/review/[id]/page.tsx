@@ -57,7 +57,7 @@ export default async function ComparisonPage({ params }: PageProps<'/review/[id]
 
       {changes.length ? (
         <>
-          <ReportSummary changes={changes} run={comparison.run} provider={comparison.provider} model={comparison.model} />
+          <ReportSummary changes={changes} />
           <StageProvider>
             <div className="review">
               <div className="review-model">

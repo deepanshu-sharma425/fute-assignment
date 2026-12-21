@@ -1,7 +1,8 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { useEffect, useRef, useState, useTransition, type CSSProperties, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, useTransition, type FormEvent, type ReactNode } from 'react';
+import type { DemoOrg } from '@/components/login.tsx';
 
 /** Posts to the API, refreshes the page's server data on success, and keeps a readable error on failure. */
 function useAction() {
@@ -36,32 +37,41 @@ function useAction() {
 
 const Problem = ({ children }: { children: ReactNode }) => (children ? <p className="notice bad" role="alert">{children}</p> : null);
 
-export function LoginForm({ accounts }: { accounts: { name: string; color: string; emails: string[] }[] }) {
+const domain = (email: string) => email.split('@')[1]?.toLowerCase();
+
+/** The organisation switch only changes what is shown here. The account itself decides which organisation opens. */
+export function LoginForm({ orgs, org, onOrg }: { orgs: DemoOrg[]; org: DemoOrg; onOrg: (org: DemoOrg) => void }) {
   const { send, error, busy } = useAction();
-  const form = useRef<HTMLFormElement>(null);
-  const fill = (email: string) => {
-    const { email: address, password } = form.current!.elements as unknown as Record<string, HTMLInputElement>;
-    address!.value = email;
-    password!.focus();
+  const email = useRef<HTMLInputElement>(null);
+  const password = useRef<HTMLInputElement>(null);
+  const ownerOf = (address: string) => orgs.find((o) => o.emails.some((known) => domain(known) === domain(address)));
+  const choose = (next: DemoOrg) => {
+    const owner = ownerOf(email.current!.value);
+    if (owner && owner !== next) email.current!.value = '';
+    onOrg(next);
+  };
+  const fill = (address: string) => {
+    email.current!.value = address;
+    password.current!.focus();
   };
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     void send('/api/auth/login', Object.fromEntries(new FormData(event.currentTarget)), '/');
   };
   return (
-    <form className="stack" ref={form} onSubmit={submit}>
-      <div className="field"><label htmlFor="email">Email</label><input id="email" name="email" type="email" autoComplete="username" required autoFocus /></div>
-      <div className="field"><label htmlFor="password">Password</label><input id="password" name="password" type="password" autoComplete="current-password" required /></div>
+    <form className="stack" onSubmit={submit}>
+      <div className="segments orgs" role="group" aria-label="Organisation">
+        {orgs.map((o) => <button key={o.name} type="button" aria-pressed={o === org} onClick={() => choose(o)}>{o.name}</button>)}
+      </div>
+      <div className="field"><label htmlFor="email">Email</label><input ref={email} id="email" name="email" type="email" autoComplete="username" required autoFocus onChange={(e) => onOrg(ownerOf(e.target.value) ?? org)} /></div>
+      <div className="field"><label htmlFor="password">Password</label><input ref={password} id="password" name="password" type="password" autoComplete="current-password" required /></div>
       <Problem>{error}</Problem>
       <button disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}</button>
-      <section className="accounts" aria-label="Demo accounts">
+      <section className="accounts" aria-label={`${org.name} demo accounts`}>
         <p className="muted small">Demo accounts. Choose one to fill in its email.</p>
-        {accounts.map((org) => (
-          <div key={org.name}>
-            <h2 style={{ '--accent': org.color } as CSSProperties}>{org.name}</h2>
-            {org.emails.map((email) => <button key={email} type="button" className="link" onClick={() => fill(email)}>{email}</button>)}
-          </div>
-        ))}
+        <ul key={org.name}>
+          {org.emails.map((address) => <li key={address}><button type="button" className="link" onClick={() => fill(address)}>{address}</button></li>)}
+        </ul>
       </section>
     </form>
   );

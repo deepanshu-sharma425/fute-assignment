@@ -2,6 +2,7 @@ import type { CSSProperties, ReactNode } from 'react';
 import { SignOut } from '@/components/actions.tsx';
 import { ThemeToggle } from '@/components/theme.tsx';
 import { Nav } from '@/components/nav.tsx';
+import { PageTransition } from '@/components/page-transition.tsx';
 import { currentUser } from '@/lib/page.ts';
 import { can } from '@/lib/permissions.ts';
 import { countUnread } from '@/lib/services/alerts.ts';
@@ -26,7 +27,7 @@ export default async function DeskLayout({ children }: { children: ReactNode }) 
           <div className="who small"><span className="name">{user.name}</span><SignOut /><ThemeToggle /></div>
         </div>
       </header>
-      <main className="main">{children}</main>
+      <main className="main"><PageTransition>{children}</PageTransition></main>
     </div>
   );
 }

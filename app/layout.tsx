@@ -23,7 +23,7 @@ export const metadata: Metadata = {
 export default async function RootLayout({ children }: { children: ReactNode }) {
   const theme = (await cookies()).get('pcd_theme')?.value;
   return (
-    <html lang="en" data-theme={theme === 'dark' || theme === 'light' ? theme : undefined} suppressHydrationWarning>
+    <html lang="en" data-scroll-behavior="smooth" data-theme={theme === 'dark' || theme === 'light' ? theme : undefined} suppressHydrationWarning>
       <body>{children}</body>
     </html>
   );

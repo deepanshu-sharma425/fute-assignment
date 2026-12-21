@@ -28,7 +28,7 @@
 [data-theme='light'] { color-scheme: light; }
 [data-theme='dark'] { color-scheme: dark; }
 /* The organisation's colour, lightened at night so it stays readable. */
-body, .desk { --link: light-dark(var(--accent), color-mix(in oklab, var(--accent) 45%, white)); }
+body, .desk, .login { --link: light-dark(var(--accent), color-mix(in oklab, var(--accent) 45%, white)); }
 
 * { box-sizing: border-box; }
 html { scroll-behavior: smooth; }
@@ -61,15 +61,14 @@ a:hover { color: var(--link); }
 
 /* Frame */
 .desk { min-height: 100dvh; color: var(--ink); }
-.bar { background: var(--surface); }
+.bar { background: var(--surface); view-transition-name: bar; }
 .bar-inner { padding-inline: var(--gutter); display: flex; flex-wrap: wrap; align-items: center; gap: 0 2rem; }
 .org { display: flex; align-items: center; gap: 0.75rem; padding-block: 1.125rem; }
 .org::before { content: ''; width: 1.375rem; height: 1.375rem; background: var(--accent); }
 .nav { display: flex; flex-wrap: wrap; gap: 0 1.5rem; margin-right: auto; }
 .nav a { position: relative; display: block; padding: 1.25rem 0; color: var(--muted); text-decoration: none; }
-.nav a::after { content: ''; position: absolute; inset: auto 0 0; height: 3px; background: var(--link); transform: scaleX(0); transform-origin: left; }
+.nav .line { position: absolute; inset: auto 0 0; height: 3px; background: var(--link); view-transition-name: nav-line; } .nav .pending { view-transition-name: none; opacity: 0.4; }
 .nav a:hover, .nav a[aria-current] { color: var(--ink); }
-.nav a[aria-current]::after { transform: none; }
 .count { display: inline-block; margin-left: 0.375rem; padding: 0.05rem 0.4rem; background: var(--accent); color: #fff; letter-spacing: 0; }
 .who { display: flex; align-items: center; gap: 1rem; }
 .main { padding-bottom: 5rem; display: grid; gap: 3.5rem 0; grid-template-columns: var(--gutter) minmax(0, 1fr) var(--gutter); }
@@ -133,7 +132,13 @@ input, textarea { font: inherit; width: 100%; padding: 0.625rem 0.75rem; border:
 .segments { display: flex; max-width: 100%; overflow-x: auto; scrollbar-width: none; background: var(--surface); }
 .segments button { min-height: 2.5rem; padding: 0.25rem 1rem; border: 0; background: none; color: var(--muted); }
 .segments button:hover:not(:disabled) { color: var(--ink); background: var(--raised); }
+/* One coloured block slides behind the choices. Browsers without anchor positioning colour the button instead. */
 .segments button[aria-pressed='true'], .segments button[aria-pressed='true']:hover { background: var(--accent); color: #fff; }
+@supports (anchor-scope: --on) {
+  .segments { position: relative; isolation: isolate; flex: none; anchor-scope: --on; }
+  .segments button[aria-pressed='true'], .segments button[aria-pressed='true']:hover { anchor-name: --on; background: none; }
+  .segments:has([aria-pressed='true'])::before { content: ''; position: absolute; z-index: -1; position-anchor: --on; left: anchor(left); top: 0; bottom: 0; width: anchor-size(width); background: var(--accent); }
+}
 
 /* Values pinned to the building. They swap as the divider passes. */
 .pin { position: absolute; top: 0; left: 0; }
@@ -247,12 +252,10 @@ mark { color: inherit; padding: 0.05em 0.2em; background: linear-gradient(var(--
 /* ---------- Sign in and messages ---------- */
 .login { min-height: 100dvh; display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(22rem, 1fr); }
 .login-form { display: grid; align-content: center; gap: 2.5rem; padding: 2rem clamp(1.5rem, 4vw, 4rem); background: var(--surface); }
-.accounts { display: grid; grid-template-columns: repeat(auto-fit, minmax(10.5rem, 1fr)); gap: 0.75rem 1rem; margin-top: 1rem; padding-top: 1.25rem; border-top: 1px solid var(--line); }
-.accounts > p { grid-column: 1 / -1; }
-.accounts > div { display: grid; align-content: start; justify-items: start; }
-.accounts h2 { display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.25rem; font: 700 0.7188rem/1.4 var(--sans); letter-spacing: 0.09em; text-transform: uppercase; }
-.accounts h2::before { content: ''; width: 0.75rem; height: 0.75rem; background: var(--accent); }
-.accounts button.link, .accounts button.link:hover:not(:disabled) { min-height: 1.875rem; border: 0; font-size: 0.875rem; font-weight: 400; letter-spacing: normal; text-transform: none; text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 0.25em; }
+.orgs { border: 1px solid var(--line); } .orgs button { flex: 1; min-height: 2.75rem; }
+.accounts { margin-top: 1rem; padding-top: 1.25rem; border-top: 1px solid var(--line); }
+.accounts ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(10.5rem, 1fr)); align-content: start; gap: 0 1rem; min-height: 4.5rem; margin-top: 0.5rem; }
+.accounts button.link, .accounts button.link:hover:not(:disabled) { min-height: 2.25rem; border: 0; font-size: 0.875rem; font-weight: 400; letter-spacing: normal; text-transform: none; text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 0.25em; }
 .accounts button.link:hover:not(:disabled) { text-decoration-color: var(--link); }
 .login-form .theme { position: absolute; top: 1rem; right: 1rem; }
 .signin { min-height: 100dvh; display: grid; place-items: center; padding: 1.5rem; } .signin > div { width: min(100%, 26rem); display: grid; gap: 1.25rem; }
@@ -280,10 +283,18 @@ mark { color: inherit; padding: 0.05em 0.2em; background: linear-gradient(var(--
 }
 
 /* ---------- Motion ---------- */
+/* Declared as a colour so that it can fade from one organisation's to the other's. */
+@property --accent { syntax: '<color>'; inherits: true; initial-value: #c8192f; }
+::view-transition { pointer-events: none; }
+::view-transition-group(bar), ::view-transition-new(bar) { animation: none; } ::view-transition-group(bar) { z-index: 1; } ::view-transition-old(bar) { display: none; }
+::view-transition-group(nav-line) { z-index: 2; animation-duration: 0.45s; animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1); }
+::view-transition-old(.page) { animation: leave 0.16s ease-in both; }
+::view-transition-new(.page) { animation: arrive 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) 0.1s both; }
+@media (prefers-reduced-motion: reduce) { ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; } }
 @media (prefers-reduced-motion: no-preference) {
   button, .drop, .tag { transition: background-color 0.2s, color 0.2s, border-color 0.2s, filter 0.2s, transform 0.15s; }
   body, .bar, .sheet, .facts, .segments, .drop, .login-form { transition: background-color 0.7s ease; }
-  .nav a::after, .facts button::before { transition: transform 0.4s var(--glide); }
+  .facts button::before { transition: transform 0.4s var(--glide); }
   .theme .disc, .theme .rays, .theme .bite { transition: transform 0.6s var(--glide), opacity 0.4s; }
   .pin button { transition: bottom 0.3s var(--glide); } .pin::after { transition: height 0.3s var(--glide); }
   .pin:not([hidden]) button { animation: rise 0.45s var(--glide) backwards; }
@@ -292,15 +303,23 @@ mark { color: inherit; padding: 0.05em 0.2em; background: linear-gradient(var(--
   .papers span::after { animation: scan 1.5s ease-in-out infinite alternate; } .papers span:last-child::after { animation-delay: 0.2s; }
   .comparing[open] { animation: rise 0.35s var(--glide); }
   .stamp { animation: stamp 0.45s cubic-bezier(0.3, 1.5, 0.5, 1) backwards; }
-  .plan li { animation: rise 0.5s var(--glide) backwards; }
+  .login { transition: --accent 0.8s ease; }
+  .segments::before { transition: left 0.45s var(--glide), width 0.45s var(--glide); }
+  .nav .pending { animation: pulse 0.8s ease-in-out infinite alternate; }
+  .figures > div, .facts > li, .accounts li { animation: rise 0.6s var(--glide) backwards; }
+  :is(.figures, .facts, .accounts ul) > :nth-child(2) { animation-delay: 0.07s; } :is(.figures, .facts, .accounts ul) > :nth-child(3) { animation-delay: 0.14s; } :is(.figures, .facts, .accounts ul) > :nth-child(n + 4) { animation-delay: 0.21s; }
   .timeline > li { animation: rise 0.5s var(--glide) backwards; } .timeline > li:nth-child(2) { animation-delay: 0.08s; } .timeline > li:nth-child(n + 3) { animation-delay: 0.16s; }
   /* Highlights and new materials are drawn in as the card scrolls into view. */
   @supports (animation-timeline: view()) {
+    .review-changes > div, .plan > section, .lines > li { animation: rise linear both; animation-timeline: view(); animation-range: entry 0% entry min(100%, 14rem); }
     mark { animation: draw linear both; animation-timeline: view(); animation-range: entry 100% cover 28%; }
     .visual > :nth-child(2):not(.before) { animation: wipe linear both; animation-timeline: view(); animation-range: entry 100% cover 28%; }
   }
 }
 @keyframes rise { from { opacity: 0; transform: translateY(14px); } }
+@keyframes pulse { to { opacity: 1; } }
+@keyframes leave { to { opacity: 0; } }
+@keyframes arrive { from { opacity: 0; transform: translateY(16px); } }
 @keyframes pop { from { transform: scale(0.4); } }
 @keyframes stamp { from { opacity: 0; scale: 2.2; } }
 @keyframes scan { from { transform: translateY(-55%); } to { transform: translateY(48%); } }
@@ -313,7 +332,7 @@ mark { color: inherit; padding: 0.05em 0.2em; background: linear-gradient(var(--
   .bar, .review-model, .plain, .change .field, .change .row button, .change .notice, .theme { display: none !important; }
   .review { display: block; width: auto !important; } .review-changes > div { break-inside: avoid; margin-bottom: 1rem; } .sheet { border: 1px solid var(--line); }
   .main { gap: 1.75rem 0; padding: 0; } section:has(> .plan) { break-inside: avoid; }
-  .figures { grid-template-columns: repeat(4, 1fr); } .plan { grid-template-columns: repeat(3, 1fr); }
+  .figures { grid-template-columns: repeat(3, 1fr); } .plan { grid-template-columns: repeat(3, 1fr); }
   /* Browsers drop backgrounds when printing. The samples and highlights carry meaning, so keep them. */
   * { animation: none !important; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
 }
