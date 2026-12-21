@@ -1,3 +1,4 @@
+import type { ProviderName } from '@/lib/ai/types.ts';
 import type { Change, Impact } from '@/lib/services/changes.ts';
 
 export function Revision({ no }: { no: number }) {
@@ -13,7 +14,7 @@ export function Values({ from, to, compact }: { from: string | null; to: string 
   return (
     <p className={`values${compact ? ' compact' : ''}`}>
       {from ? <del>{from}</del> : <span className="muted">Not in the earlier version</span>}
-      <span aria-label="changes to">→</span>
+      <span aria-hidden="true">→</span><span className="visually-hidden">changes to</span>
       {to ? <ins>{to}</ins> : <span className="muted">Removed</span>}
     </p>
   );
@@ -21,7 +22,7 @@ export function Values({ from, to, compact }: { from: string | null; to: string 
 
 const certaintyText = { stated: 'Stated in the brief', inferred: 'Inferred by the AI', uncertain: 'Uncertain, please check' };
 
-export function Impacts({ impacts, provider }: { impacts: Impact[]; provider?: 'openai' | 'offline' }) {
+export function Impacts({ impacts, provider }: { impacts: Impact[]; provider?: ProviderName }) {
   if (!impacts.length) return <p className="muted">No affected department was listed, so approving this sends no alert.</p>;
   return (
     <ul className="impacts">

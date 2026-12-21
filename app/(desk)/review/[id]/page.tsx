@@ -29,9 +29,9 @@ export default async function ComparisonPage({ params }: PageProps<'/review/[id]
         <h1>Version {comparison.toVersion} compared with version {comparison.fromVersion}</h1>
         <p className="muted">
           Read the stored <Link href={`/versions/${comparison.fromVersionId}`}>version {comparison.fromVersion}</Link> and <Link href={`/versions/${comparison.toVersionId}`}>version {comparison.toVersion}</Link>.
-          {status === 'ready' && comparison.provider === 'openai' ? ` Compared by OpenAI ${comparison.model}. Every quote was checked against the stored files.` : ''}
+          {status === 'ready' && comparison.provider && comparison.provider !== 'offline' ? ` Compared by ${comparison.provider === 'groq' ? 'Groq' : 'OpenAI'}, model ${comparison.model}. Every quote was checked against the stored files.` : ''}
         </p>
-        {status === 'ready' && comparison.provider === 'offline' ? <p className="notice">This used the offline demo rules, not OpenAI. Set AI_PROVIDER=openai on the server for a real AI comparison.</p> : null}
+        {status === 'ready' && comparison.provider === 'offline' ? <p className="notice">This used the offline demo rules, not AI. An administrator can turn on a real AI provider in the server settings.</p> : null}
         {comparison.errorMessage ? <p className="notice bad">{comparison.errorMessage}</p> : null}
         {comparison.warnings.map((w) => <p key={w} className="notice">{w}</p>)}
       </div>

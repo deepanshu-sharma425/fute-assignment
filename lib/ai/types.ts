@@ -41,8 +41,10 @@ export interface CompareResult {
   outputTokens: number;
 }
 
+export type ProviderName = 'openai' | 'groq' | 'offline';
+
 export interface Provider {
-  name: 'openai' | 'offline';
+  name: ProviderName;
   model: string;
   compare(input: CompareInput): Promise<CompareResult>;
 }

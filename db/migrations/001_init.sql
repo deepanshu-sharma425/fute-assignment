@@ -81,7 +81,7 @@ CREATE TABLE comparisons (
   started_at      timestamptz,
   error_code      text,
   error_message   text,
-  provider        text,                  -- 'openai' or 'offline'; always shown to the reviewer
+  provider        text,                  -- 'openai', 'groq' or 'offline'; always shown to the reviewer
   model           text,
   warnings        text[] NOT NULL DEFAULT '{}',
   created_at      timestamptz NOT NULL DEFAULT now(),

@@ -1,4 +1,4 @@
-import type { Certainty } from '../ai/types.ts';
+import type { Certainty, ProviderName } from '../ai/types.ts';
 import type { Fact } from '../brief.ts';
 import { withOrg, type Tx } from '../db.ts';
 import { conflict, invalid, notFound } from '../errors.ts';
@@ -19,7 +19,7 @@ export interface Change {
   projectName: string;
   fromVersion: number;
   toVersion: number;
-  provider: 'openai' | 'offline';
+  provider: ProviderName;
   field: string;
   fieldKey: string;
   oldValue: string | null;
@@ -87,7 +87,7 @@ export async function getComparison(user: SessionUser, comparisonId: string) {
       id: string; projectId: string; projectName: string; modelConfig: ProjectRow['modelConfig'];
       fromVersion: number; toVersion: number; fromVersionId: string; toVersionId: string;
       status: 'queued' | 'analysing' | 'failed' | 'ready'; attempts: number; errorMessage: string | null;
-      provider: 'openai' | 'offline' | null; model: string | null; warnings: string[]; stale: boolean;
+      provider: ProviderName | null; model: string | null; warnings: string[]; stale: boolean;
     }>(
       `SELECT c.id, c.project_id AS "projectId", p.name AS "projectName", p.model_config AS "modelConfig",
               vf.version_no AS "fromVersion", vt.version_no AS "toVersion", vf.id AS "fromVersionId", vt.id AS "toVersionId",

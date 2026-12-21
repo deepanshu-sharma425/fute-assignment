@@ -35,7 +35,7 @@ beforeAll(async () => {
     }));
   }).listen(0);
   Object.assign(process.env, {
-    AI_PROVIDER: 'openai', OPENAI_API_KEY: 'stub-key', OPENAI_TIMEOUT_MS: '200',
+    AI_PROVIDER: 'openai', OPENAI_API_KEY: 'stub-key', AI_TIMEOUT_MS: '200',
     OPENAI_BASE_URL: `http://127.0.0.1:${(stub.address() as AddressInfo).port}`,
   });
   stop = await startDatabase();
