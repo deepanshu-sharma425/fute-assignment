@@ -132,7 +132,8 @@ mark { background: #ffe9a8; color: inherit; padding: 0.05em 0.15em; border-radiu
   .quotes, .impacts li { grid-template-columns: minmax(0, 1fr); }
   .versions { grid-template-columns: 2.25rem minmax(0, 1fr); }
   .versions > :last-child { grid-column: 2; }
-  .nav { order: 3; width: 100%; gap: 0 1.125rem; }
+  .nav { order: 3; width: 100%; gap: 0 0.875rem; font-size: 0.875rem; }
+  .count { margin-left: 0.25rem; padding-inline: 0.35rem; }
   .who { margin-left: auto; }
   .who .name { display: none; }
 }

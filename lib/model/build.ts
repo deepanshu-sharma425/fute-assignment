@@ -91,11 +91,15 @@ interface Opening { x: number; y: number; w: number; h: number }
 function clad(part: Part, { facade }: ModelSpec, width: number, height: number, openings: Opening[] = []) {
   const [w, h, gap, depth] = { slab: [1.5, 0.8, 0.05, 0.2], baguette: [0.24, 1.6, 0.16, 0.34], brick: [0.78, 0.27, 0.05, 0.16] }[facade.pattern] as [number, number, number, number];
   const random = seeded(Math.round(width * 100 + height));
+  const rows = Math.max(1, Math.round(height / (h + gap)));
+  const rowH = height / rows;
+  // Openings start and end on a row, so no strip of wall is left bare around them.
+  const snap = (y: number) => Math.round(y / rowH) * rowH;
+  openings = openings.map((o) => ({ ...o, y: snap(o.y), h: snap(o.y + o.h) - snap(o.y) }));
+
   part.box(width, height, 0.1, facade.pattern === 'brick' ? '#C9BFB2' : '#6E6358', 0, 0, 0); // joints show this backing
   for (const o of openings) part.box(o.w, o.h, 0.16, '#5F7C8C', o.x, o.y, 0.02, 'glass');
 
-  const rows = Math.max(1, Math.round(height / (h + gap)));
-  const rowH = height / rows;
   for (let row = 0; row < rows; row++) {
     const y = row * rowH;
     const spans = clear(-width / 2, width / 2, y, y + rowH, openings);
@@ -223,16 +227,15 @@ function plate(part: Part, width: number, depth: number, x: number) {
   part.box(width, 1.6, depth, BASE, x, -1.66, 0);
 }
 
-/** An outline on the ground showing the size the clubhouse has today, when the revision changes it. */
+/** Marks on the ground where today's clubhouse walls stand, when the revision changes its size. */
 function previousFootprint(model: THREE.Group, spec: ModelSpec, left: number, z: number) {
   const before = clubhouseSize(spec.previousClubhouseSqm);
   if (!before || before === clubhouseSize(spec.clubhouseSqm)) return;
   const part = new Part();
   const color = '#C2321F';
-  for (const side of [1, -1]) {
-    part.box(before + 5, 0.3, 0.45, color, left + before / 2, 0.02, z + side * (CLUB_DEPTH / 2 + 3));
-    part.box(0.45, 0.3, CLUB_DEPTH + 6, color, left + before / 2 + side * (before / 2 + 2.5), 0.02, z);
-  }
+  const front = z + CLUB_DEPTH / 2;
+  part.box(before, 0.3, 0.4, color, left + before / 2, 0.02, front + 3.5);
+  for (const x of [left, left + before]) part.box(0.4, 0.3, 3.5, color, x, 0.02, front + 1.75); // in line with the two end walls
   model.add(part.finish('Approved clubhouse extent'));
 }
 
@@ -266,7 +269,7 @@ function towers(model: THREE.Group, spec: ModelSpec, clubWidth: number) {
     p.box(26, 0.12, 8, PAVING, clubLeft + 16, -0.05, 25);
     p.box(22, 0.1, 5, '#6FA6B5', clubLeft + 16, 0, 25, 'water');
     for (let x = -50; x <= 60; x += 6.5) tree(p, spec.trees, x + random() * 2, -31 - random() * 6, random);
-    for (const x of [-22, -16, 2, 8, 16]) tree(p, spec.trees, x, 24 + random() * 11, random);
+    for (const x of [-34, -27, 4, 11, 17]) tree(p, spec.trees, x, 27 + random() * 9, random);
     for (const x of [22, 32, 42, 52, 60]) tree(p, spec.trees, x, 34 + random() * 3, random);
     for (const [x, z] of [[-1, 20], [1.4, 24], [2.2, 24.5], [-2.4, 32], [-18, 29]] as const) person(p, centre + x, z);
   });
@@ -316,8 +319,8 @@ export function viewpoints(model: THREE.Group): Record<'Overview' | 'Entrance' |
     return { from: to.clone().add(new THREE.Vector3(...offset)), to };
   };
   return {
-    Overview: look(null, [62, 52, 118], -8),
-    Entrance: look('Entrance', [14, 8, 40]),
+    Overview: look(null, [72, 60, 137], -3),
+    Entrance: look('Entrance', [12, 7, 48], 2),
     Clubhouse: look('Clubhouse', [26, 24, 48]),
   };
 }

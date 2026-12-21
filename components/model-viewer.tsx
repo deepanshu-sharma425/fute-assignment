@@ -22,11 +22,14 @@ export function ModelViewer({ models, filename, description }: Props) {
   const [failed, setFailed] = useState(false);
   const [stacked, setStacked] = useState(false);
   const [view, setView] = useState<View | null>('Overview');
+  const lastView = useRef<View>('Overview'); // kept when a decision rebuilds the model
   const key = JSON.stringify(models.map((m) => m.spec)); // rebuild only when the brief's values change
 
   useEffect(() => {
     try {
       scene.current = createScene(canvas.current!, JSON.parse(key) as ModelSpec[], setStacked, () => setView(null));
+      scene.current.lookAt(lastView.current, false);
+      setView(lastView.current);
     } catch (error) {
       console.error('3D view failed', error);
       setFailed(true);
@@ -36,6 +39,7 @@ export function ModelViewer({ models, filename, description }: Props) {
 
   const go = (next: View) => {
     setView(next);
+    lastView.current = next;
     scene.current?.lookAt(next);
   };
   const download = async () => {
@@ -101,7 +105,7 @@ function createScene(canvas: HTMLCanvasElement, specs: ModelSpec[], onLayout: (s
   const places = viewpoints(models[0]!);
   const camera = new THREE.PerspectiveCamera(32, 1, 1, 800);
   const controls = new OrbitControls(camera, canvas);
-  controls.enableZoom = false; // keep page scrolling; zoom with the buttons or a pinch
+  controls.enableZoom = false; // so the page still scrolls over the model
   controls.maxPolarAngle = Math.PI * 0.485;
   controls.enablePan = false;
   canvas.style.touchAction = 'pan-y';
@@ -133,7 +137,7 @@ function createScene(canvas: HTMLCanvasElement, specs: ModelSpec[], onLayout: (s
   }
 
   let move = 0;
-  function lookAt(name: View, animate = true) {
+  function lookAt(name: View, animate: boolean) {
     cancelAnimationFrame(move);
     const { from, to } = places[name];
     const startFrom = camera.position.clone();
@@ -163,11 +167,9 @@ function createScene(canvas: HTMLCanvasElement, specs: ModelSpec[], onLayout: (s
     draw();
   });
   observer.observe(canvas);
-  lookAt('Overview', false);
-
   return {
     models,
-    lookAt: (name: View) => lookAt(name, !matchMedia('(prefers-reduced-motion: reduce)').matches),
+    lookAt: (name: View, animate = !matchMedia('(prefers-reduced-motion: reduce)').matches) => lookAt(name, animate),
     dispose() {
       cancelAnimationFrame(frame);
       cancelAnimationFrame(move);
